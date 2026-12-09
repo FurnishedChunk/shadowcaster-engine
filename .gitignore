@@ -1,0 +1,12 @@
+build/
+data/
+*.wl6
+*.sdl
+*.exe
+*.dat
+*.wad
+*.lbm
+*.snd
+
+docs/format-notes/*.png
+docs/format-notes/*.bin
