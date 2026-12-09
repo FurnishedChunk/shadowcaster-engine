@@ -18,6 +18,7 @@ struct Player {
     double x = 0.0;
     double y = 0.0;
     double angle = 0.0;
+    double eyeOffset = 38.0;
 };
 
 Player fixedStartPlayer();
