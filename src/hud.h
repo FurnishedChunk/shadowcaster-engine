@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "assets.h"
+#include "menu.h"
 #include "player.h"
 #include "resource_pack.h"
 
@@ -25,9 +26,13 @@ struct HudAssets {
     HudPic megaaltbar, megainven, megamorph, megcomm;
     HudPic bluemegabar, redmegabar, blankmegabar;
     HudPic morph[6];
+    HudPic option;
 };
 
 bool loadHudAssets(const std::string& dataDir, HudAssets& out, std::string* err);
+
+void composeOptions(uint32_t* canvas, const Palette& pal, const HudAssets& a,
+                    const std::vector<ScreenRect>& greyed, bool confirming);
 
 struct HudState {
     int shownPower = -1;

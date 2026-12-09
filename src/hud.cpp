@@ -14,6 +14,7 @@ constexpr size_t kHdBackdrop = 66, kHdH1 = 51, kHdH2 = 52, kHdCompass = 142;
 constexpr size_t kHdMegaaltbar = 75, kHdMegainven = 69, kHdMegamorph = 76, kHdMegcomm = 73;
 constexpr size_t kHdBluemegabar = 71, kHdRedmegabar = 70, kHdBlankmegabar = 72;
 constexpr size_t kHdMorph = 33;
+constexpr size_t kHdOption = 87;
 
 constexpr size_t kFontGlyphStart = 0x1E8;
 constexpr size_t kFontWidthTable = 0x188;
@@ -222,6 +223,7 @@ bool loadHudAssets(const std::string& dataDir, HudAssets& out, std::string* err)
     for (size_t k = 0; k < 6; ++k) {
         if (!readPic(hd, kHdMorph + k, out.morph[k], err)) return false;
     }
+    if (!readPic(hd, kHdOption, out.option, err)) return false;
     if (!readPic(hd, kHdH1, out.human[0], err)) return false;
     if (!readPic(hd, kHdH2, out.human[1], err)) return false;
 
@@ -454,5 +456,37 @@ void composeFrame(uint32_t* canvas, const Palette& pal, const HudAssets& a, cons
         composeForm2(canvas, pal, a, ps, viewDir, hs, view, viewW, viewH, icons);
     } else {
         composeForm1(canvas, pal, a, ps, viewDir, hs, view, viewW, viewH, icons);
+    }
+}
+
+namespace {
+
+void greyRect(uint32_t* canvas, const ScreenRect& r) {
+    for (int y = std::max(0, r.y0); y <= std::min(kScreenH - 1, r.y1); ++y) {
+        for (int x = std::max(0, r.x0); x <= std::min(kScreenW - 1, r.x1); ++x) {
+            uint32_t c = canvas[y * kScreenW + x];
+            const uint32_t lum = (((c >> 16) & 0xFF) + ((c >> 8) & 0xFF) + (c & 0xFF)) / 3;
+            const uint32_t g = lum / 2;
+            canvas[y * kScreenW + x] = (g << 16) | (g << 8) | g;
+        }
+    }
+}
+
+}
+
+void composeOptions(uint32_t* canvas, const Palette& pal, const HudAssets& a,
+                    const std::vector<ScreenRect>& greyed, bool confirming) {
+    blitPic(canvas, pal, a.option, 0, 0, false);
+    for (const ScreenRect& r : greyed) greyRect(canvas, r);
+    if (confirming) {
+
+        fillRect(canvas, pal, 104, 84, 215, 120, 0);
+        outlineRect(canvas, pal, 104, 84, 215, 120, 15);
+        drawText(canvas, pal, a.font, 112, 88, "New game?");
+        const ScreenRect yes = confirmYesRect(), no = confirmNoRect();
+        outlineRect(canvas, pal, yes.x0, yes.y0, yes.x1, yes.y1, 15);
+        outlineRect(canvas, pal, no.x0, no.y0, no.x1, no.y1, 15);
+        drawText(canvas, pal, a.font, yes.x0 + 6, yes.y0 + 3, "Yes");
+        drawText(canvas, pal, a.font, no.x0 + 7, no.y0 + 3, "No");
     }
 }
