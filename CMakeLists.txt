@@ -23,6 +23,7 @@ add_executable(scengine
     src/sky.cpp
     src/controls.cpp
     src/lights.cpp
+    src/menu.cpp
     src/crashlog.cpp
 )
 

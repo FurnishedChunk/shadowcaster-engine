@@ -18,6 +18,7 @@
 #include "controls.h"
 #include "crashlog.h"
 #include "hud.h"
+#include "menu.h"
 #include "sky.h"
 #include "items.h"
 #include "player.h"
@@ -473,6 +474,7 @@ int walkLevel(const std::string& dataDir, const std::string& levelName, const Op
     struct { double speed = 0.0; int turnRate = 0; } motion;
     bool running = true;
     bool noclip = false;
+    OptionsMenu opts;
     std::vector<PickPixel> pickBuf;
     std::vector<int> drawTag;
     ViewRect pickRect;
@@ -504,10 +506,45 @@ int walkLevel(const std::string& dataDir, const std::string& levelName, const Op
         }
         if (!msg.empty()) hudSetMessage(hs, msg);
     };
+
+    auto startNewGame = [&]() {
+        for (size_t i = 0; i < levels.size(); ++i) if (levels[i] == "ruinsa") levelIndex = i;
+        Options fresh = opt;
+        fresh.hasStart = false;
+        if (loadLevel(levels[levelIndex], fresh)) {
+            SDL_SetWindowTitle(window, ("Shadow Caster Engine (dev) - " + current).c_str());
+        }
+        startPlayer(ps);
+        hs = HudState{};
+        motion = {};
+        doorClock = 0.0;
+        std::printf("new game\n");
+    };
     while (running) {
         SDL_Event ev;
         while (SDL_PollEvent(&ev)) {
             if (ev.type == SDL_QUIT) running = false;
+            if (opts.open) {
+
+                OptionsAction act = OptionsAction::None;
+                if (ev.type == SDL_MOUSEBUTTONDOWN && ev.button.button == SDL_BUTTON_LEFT) {
+                    act = optionsClick(opts, ev.button.x / 2, ev.button.y / 2);
+                }
+                if (ev.type == SDL_KEYDOWN && ev.key.repeat == 0) {
+                    const SDL_Keycode k = ev.key.keysym.sym;
+                    if (k == SDLK_ESCAPE || k == SDLK_r) act = optionsKey(opts, OptionsKey::Back);
+                    else if (k == SDLK_y) act = optionsKey(opts, OptionsKey::Yes);
+                    else if (k == SDLK_n) act = optionsKey(opts, OptionsKey::No);
+                    else if (k == SDLK_RETURN || k == SDLK_SPACE) {
+                        int mx = 0, my = 0;
+                        SDL_GetMouseState(&mx, &my);
+                        act = optionsClick(opts, mx / 2, my / 2);
+                    }
+                }
+                if (act == OptionsAction::NewGame) startNewGame();
+                continue;
+            }
+            if (ev.type == SDL_KEYDOWN && ev.key.repeat == 0 && ev.key.keysym.sym == SDLK_F1) openOptions(opts);
             if (ev.type == SDL_KEYDOWN && ev.key.keysym.sym == SDLK_ESCAPE) running = false;
             if (ev.type == SDL_KEYDOWN && ev.key.keysym.sym == SDLK_TAB && ev.key.repeat == 0) {
                 hudToggleForm(hs);
@@ -596,7 +633,8 @@ int walkLevel(const std::string& dataDir, const std::string& levelName, const Op
         const bool forwardKey = keys[SDL_SCANCODE_UP];
         const bool backKey = keys[SDL_SCANCODE_DOWN];
 
-        doorClock += dt;
+        if (opts.open) doorClock = 0.0;
+        else doorClock += dt;
         while (doorClock >= 1.0 / 70.0) {
 
             if (turnLeft || turnRight) {
@@ -640,6 +678,22 @@ int walkLevel(const std::string& dataDir, const std::string& levelName, const Op
             doorClock -= 1.0 / 70.0;
         }
 
+        if (opts.open) {
+
+            if (assets.ok) {
+                std::vector<ScreenRect> greyed;
+                for (const OptionButtonInfo& b : optionButtons()) if (!b.enabled) greyed.push_back(b.rect);
+                composeOptions(canvas.data(), assets.pal, hudAssets, greyed, opts.confirming);
+            } else {
+                std::fill(canvas.begin(), canvas.end(), 0u);
+            }
+            SDL_UpdateTexture(texture, nullptr, canvas.data(), kScreenW * sizeof(uint32_t));
+            SDL_RenderClear(renderer);
+            SDL_RenderCopy(renderer, texture, nullptr, nullptr);
+            SDL_RenderPresent(renderer);
+            SDL_Delay(8);
+            continue;
+        }
         int viewW = kViewW, viewH = kViewH;
         hudViewSize(hs, viewW, viewH);
         pickRect = viewRect(hs);
