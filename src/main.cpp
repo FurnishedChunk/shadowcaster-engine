@@ -15,6 +15,7 @@
 
 #include "assets.h"
 #include "doors.h"
+#include "thrown.h"
 #include "controls.h"
 #include "crashlog.h"
 #include "hud.h"
@@ -666,6 +667,13 @@ int walkLevel(const std::string& dataDir, const std::string& levelName, const Op
                 if (!okX && !okY) motion.speed = 0.0;
             }
             stepDoors(doors);
+
+            if (ps.thrown.pending) {
+                const Slot thrown = ps.thrown.item;
+                const int thrownHand = ps.thrown.hand;
+                startThrow(ps.thrown, thrown, thrownHand, player.x, player.y, player.angle, map, player.eyeOffset);
+            }
+            if (stepThrow(ps.thrown, map, doors)) returnThrown(ps);
             for (const auto& msg : tickPlayer(ps, headroom)) { hudSetMessage(hs, msg); std::printf("%s\n", msg.c_str()); }
             syncEye();
             {

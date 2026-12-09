@@ -101,6 +101,23 @@ std::string useHandItem(PlayerState& p, const ItemType* types, int typeCount, in
     return useSlot(p, slot, types, typeCount);
 }
 
+void returnThrown(PlayerState& p) {
+    ThrownItem& f = p.thrown;
+    if (!f.active || f.stage != 2) return;
+    Slot* target = nullptr;
+    if (p.hands[f.hand].empty()) {
+        target = &p.hands[f.hand];
+    } else if (p.hands[1 - f.hand].empty()) {
+        target = &p.hands[1 - f.hand];
+    }
+    if (!target) return;
+    *target = f.item;
+    f.item = Slot{};
+    f.active = false;
+    f.flying = false;
+    f.stopped = false;
+}
+
 std::string eatCursor(PlayerState& p, const ItemType* types, int typeCount) {
     Slot& slot = p.cursor;
     if (slot.empty()) return "";
@@ -160,9 +177,13 @@ std::string useSlot(PlayerState& p, Slot& slot, const ItemType* types, int typeC
             msg = "light (not implemented)";
             break;
         case kUseThrowHand:
+
+            if (p.thrown.active || p.thrown.pending) return "";
+            p.thrown.pending = true;
+            p.thrown.item = slot;
+            p.thrown.hand = p.selectedHand - 1;
             slot = Slot{};
-            std::snprintf(buf, sizeof(buf), "threw %s (not implemented)", t->name.c_str());
-            return buf;
+            return "";
         default:
             std::snprintf(buf, sizeof(buf), "used %s (combat not implemented)", t->name.c_str());
             msg = buf;
