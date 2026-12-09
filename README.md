@@ -73,10 +73,6 @@ cmake --build build --config Release
 
 In the game, press F1 to open the options screen.
 
-## Tests
-
-The test programs are in `tests/`. Each one is a standalone program that links against the engine sources it uses. See the top of each test file for the list.
-
 ## License
 
 Not decided yet. Until a license is chosen, please do not copy, reuse, or redistribute this code.
