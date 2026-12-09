@@ -257,24 +257,14 @@ bool loadLevelDoors(const std::string& dataDir, const std::string& levelName, st
 }
 
 Player makeStart(const TileMap& map, const Options& opt) {
+    Player p = fixedStartPlayer();
     if (opt.hasStart) {
-        Player p;
         p.x = opt.startX + 0.5;
         p.y = opt.startY + 0.5;
-        p.angle = 0.0;
-        return p;
     }
-    Player p = fixedStartPlayer();
-    if (!map.solid(static_cast<int>(p.x), static_cast<int>(p.y))) return p;
-
-    for (int y = 0; y < TileMap::kHeight; ++y)
-        for (int x = 0; x < TileMap::kWidth; ++x)
-            if (!map.solid(x, y)) {
-                p.x = x + 0.5;
-                p.y = y + 0.5;
-                std::printf("start position set to (%d,%d) (default (1,6) is a solid cell)\n", x, y);
-                return p;
-            }
+    if (map.solid(static_cast<int>(p.x), static_cast<int>(p.y)))
+        std::printf("warning: start cell (%d,%d) is solid; the spec does not say where to start here\n",
+                    static_cast<int>(p.x), static_cast<int>(p.y));
     return p;
 }
 
