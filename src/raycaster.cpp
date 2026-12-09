@@ -30,9 +30,9 @@ double eyeHeight(const TileMap& map, const Player& player) {
 
     if (map.indoor) {
         const double ceil = map.ceilingAt(cx, cy);
-        if (footZ + kEyeOffset >= ceil - kCeilingMargin) footZ = ceil - kCeilingMargin - kEyeOffset;
+        if (footZ + player.eyeOffset >= ceil - kCeilingMargin) footZ = ceil - kCeilingMargin - player.eyeOffset;
     }
-    return std::floor(footZ + kEyeOffset) + 0.5;
+    return std::floor(footZ + player.eyeOffset) + 0.5;
 }
 
 Player fixedStartPlayer() {
@@ -216,9 +216,9 @@ void renderFrame(const TileMap& map, const Player& player, uint32_t* pixels, int
                 row = std::min(std::max(row, 0), 63);
 
                 const double zUnits = tFinal * 64.0;
-                if (zUnits > kShadeMaxDepth) continue;
+                if (!(zUnits <= kShadeMaxDepth)) continue;
                 uint8_t cIdx = (*px)[row * 64 + col];
-                if (lightRow[static_cast<int>(zUnits)]) cIdx = lightRow[static_cast<int>(zUnits)][cIdx];
+                if (zUnits >= 0 && lightRow[static_cast<int>(zUnits)]) cIdx = lightRow[static_cast<int>(zUnits)][cIdx];
                 const uint8_t* rgb = pal->rgb[cIdx];
                 pixels[y * w + x] = pack(Rgb{rgb[0], rgb[1], rgb[2]});
                 if (pick) (*pick)[y * w + x] = PickPixel{kPickFloor, -1, static_cast<float>(fx), static_cast<float>(fy)};
@@ -265,9 +265,9 @@ void renderFrame(const TileMap& map, const Player& player, uint32_t* pixels, int
                 col = std::min(std::max(col, 0), 63);
                 row = std::min(std::max(row, 0), 63);
                 const double zUnits = tPerp * 64.0;
-                if (zUnits > kShadeMaxDepth) continue;
+                if (!(zUnits <= kShadeMaxDepth)) continue;
                 uint8_t cIdx = (*px)[row * 64 + col];
-                if (lightRow[static_cast<int>(zUnits)]) cIdx = lightRow[static_cast<int>(zUnits)][cIdx];
+                if (zUnits >= 0 && lightRow[static_cast<int>(zUnits)]) cIdx = lightRow[static_cast<int>(zUnits)][cIdx];
                 const uint8_t* rgb = pal->rgb[cIdx];
                 pixels[y * w + x] = pack(Rgb{rgb[0], rgb[1], rgb[2]});
                 if (pick) (*pick)[y * w + x] = PickPixel{kPickCeiling, -1, static_cast<float>(fx), static_cast<float>(fy)};

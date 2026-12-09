@@ -23,6 +23,7 @@ add_executable(scengine
     src/sky.cpp
     src/controls.cpp
     src/lights.cpp
+    src/crashlog.cpp
 )
 
 target_link_libraries(scengine PRIVATE SDL2::SDL2 SDL2::SDL2main)

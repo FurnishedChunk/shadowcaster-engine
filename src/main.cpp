@@ -16,6 +16,7 @@
 #include "assets.h"
 #include "doors.h"
 #include "controls.h"
+#include "crashlog.h"
 #include "hud.h"
 #include "sky.h"
 #include "items.h"
@@ -371,6 +372,8 @@ int walkLevel(const std::string& dataDir, const std::string& levelName, const Op
     SpriteSet itemFloor;
     std::map<int, std::vector<uint8_t>> itemIcons;
     PlayerState ps;
+    std::vector<uint8_t> lightTable;
+    std::string lightFor;
     Assets assets;
     std::vector<MapObject> objects;
     SpriteSet sprites;
@@ -385,6 +388,14 @@ int walkLevel(const std::string& dataDir, const std::string& levelName, const Op
         return 1;
     }
     startPlayer(ps);
+
+    auto headroom = [&](int n) {
+        const int cx = static_cast<int>(std::floor(player.x));
+        const int cy = static_cast<int>(std::floor(player.y));
+        return map.ceilingAt(cx, cy) > map.floorAt(cx, cy) + formBoxHeight(n);
+    };
+
+    auto syncEye = [&]() { player.eyeOffset = formBoxHeight(ps.formIndex); };
     if (!loadItemPictures(dataDir, itemTypes, itemFloor, itemIcons, &itemErr)) {
         std::fprintf(stderr, "%s\n", itemErr.c_str());
         return 1;
@@ -528,6 +539,27 @@ int walkLevel(const std::string& dataDir, const std::string& levelName, const Op
                 ps.selectedHand = ps.selectedHand == hand ? 0 : hand;
                 std::printf("selected hand: %s\n", ps.selectedHand == 0 ? "none" : (ps.selectedHand == 1 ? "hand 1" : "hand 2"));
             }
+            if (ev.type == SDL_KEYDOWN && ev.key.repeat == 0 &&
+                ((ev.key.keysym.sym >= SDLK_F5 && ev.key.keysym.sym <= SDLK_F10) || ev.key.keysym.sym == SDLK_F11 ||
+                 ev.key.keysym.sym == SDLK_F12)) {
+
+                std::string msg;
+                if (ev.key.keysym.sym == SDLK_F12) {
+                    ps.power = ps.maxPower;
+                    msg = "debug: power restored";
+                } else {
+                    const int want = ev.key.keysym.sym == SDLK_F11 ? 0 : static_cast<int>(ev.key.keysym.sym - SDLK_F5) + 1;
+                    if (want > 0) grantForm(ps, want);
+                    const bool same = want == ps.formIndex;
+                    if (ps.formIndex != 0) msg = startMorph(ps, 0, true);
+                    if (want > 0 && !same && ps.formIndex == 0 && msg.empty()) msg = startMorph(ps, want, headroom(want));
+                    if (msg.empty()) msg = ps.formIndex == 0 ? "You return to human form." : "You morph into form " + std::to_string(ps.formIndex) + ".";
+                    if (ps.formIndex == 0 || hs.form == 1) ps.selectedHand = 0;
+                    syncEye();
+                }
+                hudSetMessage(hs, msg);
+                std::printf("%s | %s\n", msg.c_str(), describePlayer(ps).c_str());
+            }
             if (ev.type == SDL_KEYDOWN && ev.key.keysym.sym == SDLK_i) {
 
                 std::printf("%s\n", describePlayer(ps).c_str());
@@ -606,7 +638,14 @@ int walkLevel(const std::string& dataDir, const std::string& levelName, const Op
                 if (!okX && !okY) motion.speed = 0.0;
             }
             stepDoors(doors);
-            for (const auto& msg : tickPlayer(ps)) hudSetMessage(hs, msg);
+            for (const auto& msg : tickPlayer(ps, headroom)) { hudSetMessage(hs, msg); std::printf("%s\n", msg.c_str()); }
+            syncEye();
+            {
+                char ctx[256];
+                std::snprintf(ctx, sizeof(ctx), "map %s pos (%.2f, %.2f) angle %.2f form %d hp %d power %d noclip %d",
+                              current.c_str(), player.x, player.y, player.angle, ps.formIndex, ps.form.hp, ps.power, noclip ? 1 : 0);
+                setCrashContext(ctx);
+            }
             hudTick(hs);
             doorClock -= 1.0 / 70.0;
         }
@@ -615,7 +654,7 @@ int walkLevel(const std::string& dataDir, const std::string& levelName, const Op
         hudViewSize(hs, viewW, viewH);
         pickRect = viewRect(hs);
         SkyStyle style = makeSkyStyle(current, &sky, viewDirection(player.angle));
-        const std::vector<uint8_t> lightTable = readLightTable(dataDir, current);
+        if (lightFor != current) { lightTable = readLightTable(dataDir, current); lightFor = current; }
         renderFrame(map, player, view.data(), viewW, viewH,
                     assets.ok ? &assets.pal : nullptr, assets.ok ? &assets.walls : nullptr, &doors,
                     assets.ok ? &assets.flats : nullptr, &assets.doorArts,
@@ -714,6 +753,7 @@ int shotLevel(const std::string& dataDir, const std::string& levelName, const st
 }
 
 int main(int argc, char** argv) {
+    installCrashLog();
     Options opt;
     if (!parseArgs(argc, argv, opt)) {
         printUsage();

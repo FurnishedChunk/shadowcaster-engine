@@ -1,6 +1,7 @@
 
 #pragma once
 
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -30,12 +31,21 @@ struct Effect {
     int limit = 0;
 };
 
+constexpr int kFormCount = 7;
+
 struct PlayerState {
     FormStats form;
+    int formIndex = 0;
     int power = 25;
     int maxPower = 25;
     Slot hands[2];
     Slot bag[8];
+
+    FormStats stored[kFormCount];
+    Slot storedHands[kFormCount][2];
+    Slot storedBag[kFormCount][8];
+    bool canMorph[kFormCount] = {true, false, false, false, false, false, false};
+    int morphCountdown = 0;
     Slot cursor;
     int selectedHand = 0;
     int strengthTimer = 0;
@@ -55,6 +65,14 @@ std::string eatCursor(PlayerState& p, const ItemType* types, int typeCount);
 
 std::string addExperience(PlayerState& p, int amount);
 
-std::vector<std::string> tickPlayer(PlayerState& p);
+std::vector<std::string> tickPlayer(PlayerState& p, const std::function<bool(int)>& headroom = {});
+
+int formBoxHeight(int form);
+
+void grantForm(PlayerState& p, int form);
+
+std::string morphTo(PlayerState& p, int n, bool* ok = nullptr);
+
+std::string startMorph(PlayerState& p, int n, bool headroomOk);
 
 std::string describePlayer(const PlayerState& p);
