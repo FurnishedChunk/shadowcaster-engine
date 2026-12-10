@@ -710,7 +710,8 @@ int walkLevel(const std::string& dataDir, const std::string& levelName, const Op
         renderFrame(map, player, view.data(), viewW, viewH,
                     assets.ok ? &assets.pal : nullptr, assets.ok ? &assets.walls : nullptr, &doors,
                     assets.ok ? &assets.flats : nullptr, &assets.doorArts,
-                    &style, &wallDepth, &pickBuf, lightTable.empty() ? nullptr : &lightTable, kLightRangeStart);
+                    &style, &wallDepth, &pickBuf, lightTable.empty() ? nullptr : &lightTable, kLightRangeStart,
+                    noclip);
         if (assets.ok) {
 
             std::vector<MapObject> drawList = objects;
