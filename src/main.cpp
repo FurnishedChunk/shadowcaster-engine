@@ -2,6 +2,13 @@
 #include <SDL.h>
 #include <SDL_main.h>
 
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -101,9 +108,49 @@ bool parseArgs(int argc, char** argv, Options& opt) {
     return !opt.dataDir.empty();
 }
 
-bool dataDirLooksValid(const std::string& dir) {
+void showErrorBox(const std::string& text) {
+#ifdef _WIN32
+    const int n = MultiByteToWideChar(CP_UTF8, 0, text.c_str(), -1, nullptr, 0);
+    std::wstring wide(n > 0 ? static_cast<size_t>(n) : 0, L'\0');
+    if (n > 0) MultiByteToWideChar(CP_UTF8, 0, text.c_str(), -1, wide.data(), n);
+    MessageBoxW(nullptr, wide.c_str(), L"Shadow Caster Engine", MB_OK | MB_ICONERROR);
+#else
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Shadow Caster Engine", text.c_str(), nullptr);
+#endif
+}
+
+constexpr std::uintmax_t kCdShadowLibSize = 595026;
+constexpr int kCdShadowLibCount = 162;
+
+bool checkDataFolder(const std::string& dir, std::string& message) {
     std::error_code ec;
-    return fs::is_directory(dir, ec);
+    if (!fs::is_directory(dir, ec)) {
+        message = "Data folder not found.\n" + dir;
+        return false;
+    }
+    for (const char* name : {kShadowLibName, "CD_CASTR.DAT", "HD_CASTR.DAT"}) {
+        if (!fs::is_regular_file(fs::path(dir) / name, ec)) {
+            message = std::string("File not found: ") + name +
+                      "\n\nPlease check the data folder.\n" + dir;
+            return false;
+        }
+    }
+
+    const fs::path libPath = fs::path(dir) / kShadowLibName;
+    const std::uintmax_t size = fs::file_size(libPath, ec);
+    int count = -1;
+    std::ifstream lib(libPath, std::ios::binary);
+    if (lib && size >= 2) {
+        lib.seekg(-2, std::ios::end);
+        unsigned char b[2] = {0, 0};
+        lib.read(reinterpret_cast<char*>(b), 2);
+        count = static_cast<int16_t>(static_cast<uint16_t>(b[0] | (b[1] << 8)));
+    }
+    if (size != kCdShadowLibSize || count != kCdShadowLibCount) {
+        message = "SHADOW.LIB is not the CD version.\n\nFloppy and PC98 versions are not supported.\nPlease specify the CD version data folder.";
+        return false;
+    }
+    return true;
 }
 
 int listDataFiles(const std::string& dir) {
@@ -810,10 +857,16 @@ int main(int argc, char** argv) {
     Options opt;
     if (!parseArgs(argc, argv, opt)) {
         printUsage();
+        if (opt.dataDir.empty()) {
+
+            showErrorBox("No data folder specified.\n\nUse --data <folder> to specify the DOS Shadow Caster (CD version) folder.");
+        }
         return 1;
     }
-    if (!dataDirLooksValid(opt.dataDir)) {
-        std::fprintf(stderr, "data folder not found: %s\n", opt.dataDir.c_str());
+    std::string dataMessage;
+    if (!checkDataFolder(opt.dataDir, dataMessage)) {
+        std::fprintf(stderr, "%s\n", dataMessage.c_str());
+        showErrorBox(dataMessage);
         return 1;
     }
 
