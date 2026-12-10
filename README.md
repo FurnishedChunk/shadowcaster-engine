@@ -1,6 +1,6 @@
 # Shadow Caster Engine
 
-![Preview.png](preview.png)
+![Preview](Preview.png)
 
 A from-scratch, native Windows engine for playing the DOS game *Shadow Caster*.
 
