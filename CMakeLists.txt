@@ -6,6 +6,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 option(SCENGINE_TESTS "Build the test programs in tests/" OFF)
+option(SCENGINE_DEBUG_SKIP_DATA_CHECK "Skip the startup data checks (debug builds only)" OFF)
 
 find_package(SDL2 REQUIRED)
 
@@ -35,6 +36,10 @@ add_executable(scengine
 )
 
 target_link_libraries(scengine PRIVATE SDL2::SDL2 SDL2::SDL2main)
+
+if(SCENGINE_DEBUG_SKIP_DATA_CHECK)
+    target_compile_definitions(scengine PRIVATE SCENGINE_DEBUG_SKIP_DATA_CHECK=1)
+endif()
 
 if(MSVC)
     target_compile_options(scengine PRIVATE /W4 /utf-8)

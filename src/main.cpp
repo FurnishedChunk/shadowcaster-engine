@@ -49,6 +49,7 @@ constexpr int kWalkHeight = 400;
 struct Options {
     std::string dataDir;
     bool listOnly = false;
+    bool listLevels = false;
     std::string hexdumpFile;
     std::string dumpMap;
     std::string showMap;
@@ -81,6 +82,8 @@ bool parseArgs(int argc, char** argv, Options& opt) {
             opt.dataDir = argv[++i];
         } else if (std::strcmp(argv[i], "--list") == 0) {
             opt.listOnly = true;
+        } else if (std::strcmp(argv[i], "--levels") == 0) {
+            opt.listLevels = true;
         } else if (std::strcmp(argv[i], "--hexdump") == 0 && i + 1 < argc) {
             opt.hexdumpFile = argv[++i];
         } else if (std::strcmp(argv[i], "--dump-map") == 0 && i + 1 < argc) {
@@ -119,6 +122,12 @@ void showErrorBox(const std::string& text) {
 #endif
 }
 
+#ifdef SCENGINE_DEBUG_SKIP_DATA_CHECK
+
+constexpr bool kPicturesOptional = true;
+#else
+constexpr bool kPicturesOptional = false;
+#endif
 constexpr std::uintmax_t kCdShadowLibSize = 595026;
 constexpr int kCdShadowLibCount = 162;
 
@@ -128,6 +137,11 @@ bool checkDataFolder(const std::string& dir, std::string& message) {
         message = "Data folder not found.\n" + dir;
         return false;
     }
+#ifdef SCENGINE_DEBUG_SKIP_DATA_CHECK
+
+    std::printf("debug build: data file checks skipped\n");
+    return true;
+#else
     for (const char* name : {kShadowLibName, "CD_CASTR.DAT", "HD_CASTR.DAT"}) {
         if (!fs::is_regular_file(fs::path(dir) / name, ec)) {
             message = std::string("File not found: ") + name +
@@ -151,6 +165,7 @@ bool checkDataFolder(const std::string& dir, std::string& message) {
         return false;
     }
     return true;
+#endif
 }
 
 int listDataFiles(const std::string& dir) {
@@ -262,6 +277,15 @@ struct Assets {
 
 bool loadAssets(const std::string& dataDir, const TileMap& map, const std::string& overrideName,
                 const std::vector<Door>& doors, Assets& a, std::string* err) {
+#ifdef SCENGINE_DEBUG_SKIP_DATA_CHECK
+
+    std::error_code pec;
+    if (!fs::is_regular_file(fs::path(dataDir) / "HD_CASTR.DAT", pec) ||
+        !fs::is_regular_file(fs::path(dataDir) / "CD_CASTR.DAT", pec)) {
+        std::printf("debug build: picture files missing, running without textures\n");
+        return true;
+    }
+#endif
     ResourcePack hd, cd;
     if (!hd.open((fs::path(dataDir) / "HD_CASTR.DAT").string(), err)) return false;
     if (!cd.open((fs::path(dataDir) / "CD_CASTR.DAT").string(), err)) return false;
@@ -437,17 +461,17 @@ int walkLevel(const std::string& dataDir, const std::string& levelName, const Op
     auto syncEye = [&]() { player.eyeOffset = formBoxHeight(ps.formIndex); };
     if (!loadItemPictures(dataDir, itemTypes, itemFloor, itemIcons, &itemErr)) {
         std::fprintf(stderr, "%s\n", itemErr.c_str());
-        return 1;
+        if (!kPicturesOptional) return 1;
     }
     SkyPics sky;
     if (!loadSkyPics(dataDir, sky, &itemErr)) {
         std::fprintf(stderr, "%s\n", itemErr.c_str());
-        return 1;
+        if (!kPicturesOptional) return 1;
     }
     HudAssets hudAssets;
     if (!loadHudAssets(dataDir, hudAssets, &itemErr)) {
         std::fprintf(stderr, "%s\n", itemErr.c_str());
-        return 1;
+        if (!kPicturesOptional) return 1;
     }
 
     auto loadLevel = [&](const std::string& name, const Options& useOpt) -> bool {
@@ -478,7 +502,7 @@ int walkLevel(const std::string& dataDir, const std::string& levelName, const Op
         SpriteSet sp;
         if (!loadLevelSprites(dataDir, name, o, sp, &err)) {
             std::fprintf(stderr, "%s\n", err.c_str());
-            return false;
+            if (!kPicturesOptional) return false;
         }
         for (const auto& kv : itemFloor.byPic) sp.byPic[kv.first] = kv.second;
         map = std::move(m);
@@ -821,7 +845,7 @@ int shotLevel(const std::string& dataDir, const std::string& levelName, const st
     SpriteSet sprites;
     if (!loadLevelSprites(dataDir, levelName, objects, sprites, &err)) {
         std::fprintf(stderr, "%s\n", err.c_str());
-        return 1;
+        if (!kPicturesOptional) return 1;
     }
     std::vector<double> wallDepth;
     SkyPics sky;
@@ -888,6 +912,12 @@ int main(int argc, char** argv) {
     }
     if (opt.listOnly) {
         return listDataFiles(opt.dataDir);
+    }
+    if (opt.listLevels) {
+        const std::vector<std::string> levels = listLevelNames(opt.dataDir);
+        if (levels.empty()) std::fprintf(stderr, "no .map entries found in %s\n", kShadowLibName);
+        for (const auto& n : levels) std::printf("%s\n", n.c_str());
+        return levels.empty() ? 1 : 0;
     }
 
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS) != 0) {
