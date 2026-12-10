@@ -1,5 +1,7 @@
 # Shadow Caster Engine
 
+![preview.png](preview.png)
+
 A from-scratch, native Windows engine for playing the DOS game *Shadow Caster*.
 
 *Shadow Caster* (1993) is a first-person role-playing game developed by Raven Software and published by Origin Systems. See [Wikipedia: ShadowCaster](https://en.wikipedia.org/wiki/ShadowCaster) for details. This is an unofficial fan project and has no connection to the original developers or publisher.
