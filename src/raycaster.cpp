@@ -154,7 +154,7 @@ void renderFrame(const TileMap& map, const Player& player, uint32_t* pixels, int
                  const Palette* pal, const WallSet* walls, const std::vector<Door>* doors,
                  const FlatSet* flats, const std::map<uint32_t, WallTexture>* doorArts,
                  const SkyStyle* style, std::vector<double>* depthOut, std::vector<PickPixel>* pick,
-                 const std::vector<uint8_t>* light, int lightRange) {
+                 const std::vector<uint8_t>* light, int lightRange, bool hideUntextured) {
     if (depthOut) depthOut->assign(w, 1e9);
     if (pick) pick->assign(static_cast<size_t>(w) * h, PickPixel{});
 
@@ -334,7 +334,7 @@ void renderFrame(const TileMap& map, const Player& player, uint32_t* pixels, int
                 if (side == 1) c = shade(c, 0.7);
                 pixels[y * w + x] = pack(c);
             }
-        } else {
+        } else if (!hideUntextured) {
             Rgb c{140, 140, 140};
             if (side == 1) c = shade(c, 0.7);
             const uint32_t color = pack(c);

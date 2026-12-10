@@ -53,4 +53,5 @@ void renderFrame(const TileMap& map, const Player& player, uint32_t* pixels, int
                  std::vector<double>* depthOut = nullptr,
                  std::vector<PickPixel>* pick = nullptr,
                  const std::vector<uint8_t>* light = nullptr,
-                 int lightRange = 384);
+                 int lightRange = 384,
+                 bool hideUntextured = false);
