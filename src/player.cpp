@@ -24,9 +24,25 @@ void Player::placeAtCell(const Level& lv, int cellX, int cellY, int dir256) {
     airborne = false;
 }
 
+static const int8_t kShakeA[16][2] = {{4, 2}, {3, 3}, {3, 4}, {2, 5}, {2, 6}, {3, 7}, {4, 8}, {4, 9},
+                                      {4, 8}, {3, 7}, {3, 6}, {2, 5}, {2, 4}, {3, 3}, {3, 2}, {4, 1}};
+
+void Player::shakeStepHalf() {
+    if (shakeCount > 0) {
+        --shakeCount;
+        return;
+    }
+    const int8_t* pair = kShakeA[shakeK & 15];
+    shakeZ = pair[1] * 0x9F00 / 2;
+    shakeCount = pair[0] * 4;
+    if (++shakeK == shakeLen) shakeK = 0;
+}
+
 void Player::setState2() {
 
     state = 2;
+    shakeLen = 8;
+    shakeK = 0;
     fwdMax = 0x30000;
     accel = 0x800;
     turnMax = 0x17F;
@@ -36,6 +52,9 @@ void Player::setState2() {
 void Player::setState8() {
 
     state = 8;
+
+    shakeLen = 16;
+    shakeX = shakeY = shakeZ = 0;
     fwdMax = 0x10000;
     accel = 0x400;
     turnMax = 0x17F;
@@ -45,6 +64,8 @@ void Player::setState8() {
 void Player::setState40() {
 
     state = 0x40;
+    shakeLen = 16;
+    shakeX = shakeY = shakeZ = 0;
     fwdMax = 0x40000;
     turnMax = 0x17F;
     eye = boxH;
@@ -53,7 +74,7 @@ void Player::setState40() {
 void Player::enterMap(int mapNumber) {
     if (mapNumber == 3 || mapNumber == 5 || mapNumber == 17 || mapNumber == 19 || mapNumber == 23) {
         setState40();
-    } else if (state != 2 && state != 8) {
+    } else {
         setState2();
     }
     prevFloorType = 0;
@@ -93,6 +114,7 @@ bool Player::step(const Level& lv, int dir256, int32_t spd) {
     if (noclip) {
         x = std::clamp(x + dx, 0x10000, kWorldMax - 1);
         y = std::clamp(y + dy, 0x10000, kWorldMax - 1);
+        if (onStep) onStep(onStepCtx);
         return true;
     }
     if (canOccupy(lv, x + dx, y + dy)) { x += dx; y += dy; }
@@ -107,6 +129,7 @@ bool Player::step(const Level& lv, int dir256, int32_t spd) {
         y = oy;
         return false;
     }
+    if (onStep) onStep(onStepCtx);
     return true;
 }
 

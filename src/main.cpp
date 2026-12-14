@@ -20,6 +20,8 @@
 #include "level.h"
 #include "lib_archive.h"
 #include "player.h"
+#include "events.h"
+#include "floor_events.h"
 #include "render.h"
 
 namespace {
@@ -158,6 +160,13 @@ int main(int argc, char** argv) {
 
     Level level;
     Player player;
+    EventTable events;
+    FloorEvents floorEvents;
+    floorEvents.player = &player;
+    floorEvents.level = &level;
+    floorEvents.events = &events;
+    player.onStep = [](void* ctx) { static_cast<FloorEvents*>(ctx)->onEnterCell(); };
+    player.onStepCtx = &floorEvents;
 
     auto enterMap = [&](const MapInfo& m, int sx, int sy, int sdir) -> bool {
         Level next;
@@ -166,6 +175,8 @@ int main(int argc, char** argv) {
             return false;
         }
         level = next;
+        events.clearAll();
+
         level.setFloorVars(cat, renderer.startflats);
         renderer.setLightType(m.light);
         renderer.setOutdoor(m.outdoor);
@@ -193,9 +204,9 @@ int main(int argc, char** argv) {
     auto makeView = [&]() {
         View v;
 
-        v.x = (player.x >> 16) + 0.5;
-        v.y = (player.y >> 16) + 0.5;
-        v.z = ((player.z >> 16) + player.eye) + 0.5;
+        v.x = ((player.x + player.shakeX) >> 16) + 0.5;
+        v.y = ((player.y + player.shakeY) >> 16) + 0.5;
+        v.z = ((player.z + (player.eye << 16) + player.shakeZ) >> 16) + 0.5;
         v.angle = (player.angle >> 8) & 255;
         return v;
     };
@@ -256,6 +267,7 @@ int main(int argc, char** argv) {
         while (acc >= tickMs) {
             player.tick(level);
             anim.tick();
+            events.run(&floorEvents);
             acc -= tickMs;
         }
 
@@ -265,7 +277,7 @@ int main(int argc, char** argv) {
         bool keepZ = false;
         if (!info->outdoor) {
             const int32_t ceilZ = level.ceilingHeight(player.x, player.y);
-            if (player.z + (player.eye << 16) >= ceilZ - 0xC6C00) {
+            if (player.z + player.shakeZ + (player.eye << 16) >= ceilZ - 0xC6C00) {
                 player.z = ceilZ - 0xC6C00 - (player.eye << 16);
                 keepZ = true;
             }

@@ -13,6 +13,13 @@ struct Player {
     int32_t fwdMax = 0x30000, accel = 0, turnMax = 0x17F, backSpeed = 0x10000;
     int eye = 38;
 
+    int32_t shakeX = 0, shakeY = 0, shakeZ = 0;
+    int shakeK = 0;
+    int shakeLen = 32;
+    int shakeCount = 0;
+
+    void shakeStepHalf();
+
     int boxW = 35, boxD = 35, boxH = 38;
 
     bool fwd = false, back = false, strafeL = false, strafeR = false, turnL = false, turnR = false;
@@ -27,6 +34,9 @@ struct Player {
     int prevFloorType = 0;
     bool noclip = false;
     const char* message = nullptr;
+
+    void (*onStep)(void* ctx) = nullptr;
+    void* onStepCtx = nullptr;
 
     void placeAtCell(const Level& lv, int cellX, int cellY, int dir256);
     void enterMap(int mapNumber);
