@@ -1,0 +1,43 @@
+
+#pragma once
+#include <cstdint>
+
+struct Level;
+
+struct Player {
+
+    int32_t x = 0, y = 0, z = 0;
+    int32_t angle = 0;
+
+    int state = 2;
+    int32_t fwdMax = 0x30000, accel = 0, turnMax = 0x17F, backSpeed = 0x10000;
+    int eye = 38;
+
+    int boxW = 35, boxD = 35, boxH = 38;
+
+    bool fwd = false, back = false, strafeL = false, strafeR = false, turnL = false, turnR = false;
+
+    int32_t speed = 0;
+    int32_t moveDir = 0;
+    int32_t turnAmount = 0;
+    int jump = 0;
+    int hold = 0;
+    int fall = 0;
+    bool airborne = false;
+    int prevFloorType = 0;
+    bool noclip = false;
+    const char* message = nullptr;
+
+    void placeAtCell(const Level& lv, int cellX, int cellY, int dir256);
+    void enterMap(int mapNumber);
+    void tick(const Level& lv);
+    void perFrame(const Level& lv);
+
+private:
+    void setState2();
+    void setState8();
+    void setState40();
+    bool step(const Level& lv, int dir256, int32_t spd);
+    bool canOccupy(const Level& lv, int32_t X, int32_t Y) const;
+    void vertical(const Level& lv);
+};

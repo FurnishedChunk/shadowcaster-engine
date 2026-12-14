@@ -1,0 +1,299 @@
+
+#include <SDL.h>
+#include <SDL_main.h>
+
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <string>
+#include <vector>
+
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
+
+#include "anim.h"
+#include "castr.h"
+#include "level.h"
+#include "lib_archive.h"
+#include "player.h"
+#include "render.h"
+
+namespace {
+
+struct MapInfo { const char* name; int number; int light; bool outdoor; int ax, ay, adir; };
+
+const MapInfo kMaps[] = {
+    {"ruinsa", 1, 0, true, 1, 6, 0},          {"ruinadrn", 2, 0, false, 12, 8, 64},
+    {"ruinawat", 3, 2, false, -1, -1, 0},     {"ruinsb", 4, 1, true, 29, 18, 128},
+    {"ruinbwat", 5, 2, false, -1, -1, 0},     {"ruinbtem", 6, 0, false, 15, 24, 64},
+    {"temple", 7, 0, false, 16, 29, 64},      {"castwine", 11, 0, false, 25, 8, 64},
+    {"castthrn", 12, 0, false, 30, 5, 194},   {"castmoon", 13, 0, false, 2, 3, 0},
+    {"undrmine", 14, 0, false, 27, 30, 0},    {"underspi", 15, 0, false, 1, 4, 0},
+    {"wateraci", 16, 0, false, 28, 30, 64},   {"watercan", 17, 2, false, 2, 13, 192},
+    {"waterdra", 18, 0, false, 28, 2, 0},     {"waterobe", 19, 2, false, -1, -1, 0},
+    {"lavamud", 20, 0, false, 6, 30, 64},     {"lavamine", 21, 0, false, 2, 1, 194},
+    {"vestetst", 22, 0, false, 15, 23, 192},  {"vestebld", 23, 4, false, -1, -1, 0},
+    {"vest2tst", 24, 0, false, 16, 4, 128},   {"vestemaz", 25, 0, false, 14, 18, 128},
+    {"vestefin", 26, 0, false, 16, 7, 192},
+};
+constexpr int kMapCount = sizeof(kMaps) / sizeof(kMaps[0]);
+
+void showError(const std::string& text) {
+    std::fprintf(stderr, "%s\n", text.c_str());
+#ifdef _WIN32
+    const int n = MultiByteToWideChar(CP_UTF8, 0, text.c_str(), -1, nullptr, 0);
+    std::wstring w(n > 0 ? static_cast<size_t>(n) : 0, L'\0');
+    if (n > 0) MultiByteToWideChar(CP_UTF8, 0, text.c_str(), -1, w.data(), n);
+    MessageBoxW(nullptr, w.c_str(), L"Shadow Caster Engine", MB_OK | MB_ICONERROR);
+#else
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Shadow Caster Engine", text.c_str(), nullptr);
+#endif
+}
+
+struct Options {
+    std::string dataDir;
+    std::string map = "ruinsa";
+    bool hasStart = false;
+    int startX = 1, startY = 6, startDir = 0;
+    int viewW = 208, viewH = 140;
+    int scale = 4;
+    std::string shot;
+};
+
+void usage() {
+    std::printf(
+        "usage: scengine --data <folder> [--map <name>] [--start x,y[,dir]] [--view WxH] [--scale n]\n"
+        "  keys: arrows / numpad 1-9 to walk, N = noclip, [ ] = previous / next map, Esc = quit\n");
+}
+
+bool parseArgs(int argc, char** argv, Options& o) {
+    for (int i = 1; i < argc; ++i) {
+        const char* a = argv[i];
+        auto next = [&]() -> const char* { return i + 1 < argc ? argv[++i] : nullptr; };
+        if (!std::strcmp(a, "--data")) { const char* v = next(); if (!v) return false; o.dataDir = v; }
+        else if (!std::strcmp(a, "--map")) { const char* v = next(); if (!v) return false; o.map = v; }
+        else if (!std::strcmp(a, "--start")) {
+            const char* v = next();
+            if (!v) return false;
+            int d = 0;
+            const int n = std::sscanf(v, "%d,%d,%d", &o.startX, &o.startY, &d);
+            if (n < 2) return false;
+            o.startDir = n == 3 ? d : 0;
+            o.hasStart = true;
+        } else if (!std::strcmp(a, "--view")) {
+            const char* v = next();
+            if (!v || std::sscanf(v, "%dx%d", &o.viewW, &o.viewH) != 2) return false;
+        } else if (!std::strcmp(a, "--scale")) { const char* v = next(); if (!v) return false; o.scale = std::atoi(v); }
+        else if (!std::strcmp(a, "--shot")) { const char* v = next(); if (!v) return false; o.shot = v; }
+        else { std::fprintf(stderr, "unknown argument: %s\n", a); return false; }
+    }
+    return !o.dataDir.empty();
+}
+
+std::string joinPath(const std::string& dir, const char* name) {
+    if (dir.empty()) return name;
+    const char last = dir.back();
+    return (last == '/' || last == '\\') ? dir + name : dir + "/" + name;
+}
+
+void setKey(Player& p, SDL_Scancode sc, bool down) {
+    switch (sc) {
+
+        case SDL_SCANCODE_UP: case SDL_SCANCODE_KP_8: case SDL_SCANCODE_8: p.fwd = down; break;
+        case SDL_SCANCODE_KP_5: case SDL_SCANCODE_5: p.fwd = down; break;
+        case SDL_SCANCODE_DOWN: case SDL_SCANCODE_KP_2: case SDL_SCANCODE_2: p.back = down; break;
+        case SDL_SCANCODE_LEFT: case SDL_SCANCODE_KP_4: case SDL_SCANCODE_4: p.turnL = down; break;
+        case SDL_SCANCODE_RIGHT: case SDL_SCANCODE_KP_6: case SDL_SCANCODE_6: p.turnR = down; break;
+        case SDL_SCANCODE_HOME: case SDL_SCANCODE_KP_7: case SDL_SCANCODE_7: p.fwd = down; p.turnL = down; break;
+        case SDL_SCANCODE_PAGEUP: case SDL_SCANCODE_KP_9: case SDL_SCANCODE_9: p.fwd = down; p.turnR = down; break;
+        case SDL_SCANCODE_END: case SDL_SCANCODE_KP_1: case SDL_SCANCODE_1: p.strafeL = down; break;
+        case SDL_SCANCODE_PAGEDOWN: case SDL_SCANCODE_KP_3: case SDL_SCANCODE_3: p.strafeR = down; break;
+        default: break;
+    }
+}
+
+}
+
+int main(int argc, char** argv) {
+    Options opt;
+    if (!parseArgs(argc, argv, opt)) {
+        usage();
+        if (opt.dataDir.empty())
+            showError("No data folder specified.\n\nUse --data <folder> to specify the DOS Shadow Caster (CD version) folder.");
+        return 1;
+    }
+
+    const MapInfo* info = nullptr;
+    for (const auto& m : kMaps)
+        if (lowerAZ(opt.map) == m.name) info = &m;
+    if (!info) {
+        showError("Unknown map: " + opt.map);
+        return 1;
+    }
+    if (info->ax < 0 && !opt.hasStart) {
+        showError(std::string("Please give a start cell with --start x,y for ") + info->name +
+                  ".\n(No script moves the player into this map; it is entered by going down or up.)");
+        return 1;
+    }
+
+    std::string err;
+    LibArchive lib;
+    Catalogs cat;
+    if (!lib.open(joinPath(opt.dataDir, "SHADOW.LIB"), &err) ||
+        !cat.open(joinPath(opt.dataDir, "HD_CASTR.DAT"), joinPath(opt.dataDir, "CD_CASTR.DAT"), &err)) {
+        showError(err + "\n\nPlease check the data folder.");
+        return 1;
+    }
+    Renderer renderer;
+    if (!renderer.init(cat, opt.viewW, opt.viewH, &err)) {
+        showError(err);
+        return 1;
+    }
+    Animations anim;
+    anim.init(cat, renderer.startwalls, renderer.endwalls, renderer.startflats, renderer.endflats);
+
+    Level level;
+    Player player;
+
+    auto enterMap = [&](const MapInfo& m, int sx, int sy, int sdir) -> bool {
+        Level next;
+        if (!next.load(lib, m.name, &err)) {
+            showError(err);
+            return false;
+        }
+        level = next;
+        level.setFloorVars(cat, renderer.startflats);
+        renderer.setLightType(m.light);
+        renderer.setOutdoor(m.outdoor);
+        info = &m;
+        player.placeAtCell(level, sx, sy, sdir);
+        player.enterMap(m.number);
+        player.perFrame(level);
+        return true;
+    };
+    if (!enterMap(*info, opt.hasStart ? opt.startX : info->ax, opt.hasStart ? opt.startY : info->ay,
+                  opt.hasStart ? opt.startDir : info->adir))
+        return 1;
+
+    auto cycleMap = [&](int delta) {
+        int i = static_cast<int>(info - kMaps);
+        for (int k = 0; k < kMapCount; ++k) {
+            i = (i + delta + kMapCount) % kMapCount;
+            if (kMaps[i].ax >= 0) {
+                enterMap(kMaps[i], kMaps[i].ax, kMaps[i].ay, kMaps[i].adir);
+                return;
+            }
+        }
+    };
+
+    auto makeView = [&]() {
+        View v;
+
+        v.x = (player.x >> 16) + 0.5;
+        v.y = (player.y >> 16) + 0.5;
+        v.z = ((player.z >> 16) + player.eye) + 0.5;
+        v.angle = (player.angle >> 8) & 255;
+        return v;
+    };
+
+    if (!opt.shot.empty()) {
+        anim.writeTables();
+        renderer.render(level, anim, makeView());
+        FILE* f = std::fopen(opt.shot.c_str(), "wb");
+        if (!f) return 1;
+        std::fprintf(f, "P6\n%d %d\n255\n", renderer.width(), renderer.height());
+        for (uint8_t c : renderer.pixels()) std::fwrite(renderer.palette() + c * 3, 1, 3, f);
+        std::fclose(f);
+        return 0;
+    }
+
+    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS) != 0) {
+        showError(std::string("SDL_Init failed: ") + SDL_GetError());
+        return 1;
+    }
+    const int W = renderer.width(), H = renderer.height();
+
+    SDL_Window* win = SDL_CreateWindow("Shadow Caster Engine (dev)", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+                                       W * opt.scale, static_cast<int>(H * opt.scale * 1.2), SDL_WINDOW_RESIZABLE);
+    SDL_Renderer* sdl = win ? SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC) : nullptr;
+    SDL_Texture* tex = sdl ? SDL_CreateTexture(sdl, SDL_PIXELFORMAT_RGB24, SDL_TEXTUREACCESS_STREAMING, W, H) : nullptr;
+    if (!tex) {
+        showError(std::string("SDL error: ") + SDL_GetError());
+        return 1;
+    }
+    std::vector<uint8_t> rgb(static_cast<size_t>(W) * H * 3);
+
+    const double tickMs = 1000.0 / 70.0;
+    double acc = 0;
+    Uint64 last = SDL_GetPerformanceCounter();
+    View view = makeView();
+    bool running = true;
+    while (running) {
+        SDL_Event ev;
+        while (SDL_PollEvent(&ev)) {
+            if (ev.type == SDL_QUIT) running = false;
+            if (ev.type == SDL_KEYDOWN || ev.type == SDL_KEYUP) {
+                const bool down = ev.type == SDL_KEYDOWN;
+                const SDL_Scancode sc = ev.key.keysym.scancode;
+                const Uint16 mod = ev.key.keysym.mod;
+                if (down && sc == SDL_SCANCODE_ESCAPE) running = false;
+                if (down && sc == SDL_SCANCODE_Q && (mod & KMOD_CTRL)) running = false;
+                if (down && sc == SDL_SCANCODE_X && (mod & KMOD_ALT)) running = false;
+                if (down && !ev.key.repeat && sc == SDL_SCANCODE_N) player.noclip = !player.noclip;
+                if (down && !ev.key.repeat && ev.key.keysym.sym == SDLK_RIGHTBRACKET) cycleMap(1);
+                if (down && !ev.key.repeat && ev.key.keysym.sym == SDLK_LEFTBRACKET) cycleMap(-1);
+                setKey(player, sc, down);
+            }
+        }
+        const Uint64 now = SDL_GetPerformanceCounter();
+        acc += (now - last) * 1000.0 / SDL_GetPerformanceFrequency();
+        last = now;
+        if (acc > 250) acc = 250;
+        while (acc >= tickMs) {
+            player.tick(level);
+            anim.tick();
+            acc -= tickMs;
+        }
+
+        player.perFrame(level);
+        anim.writeTables();
+
+        bool keepZ = false;
+        if (!info->outdoor) {
+            const int32_t ceilZ = level.ceilingHeight(player.x, player.y);
+            if (player.z + (player.eye << 16) >= ceilZ - 0xC6C00) {
+                player.z = ceilZ - 0xC6C00 - (player.eye << 16);
+                keepZ = true;
+            }
+        }
+        const View nv = makeView();
+        const double oldZ = view.z;
+        view = nv;
+        if (keepZ) view.z = oldZ;
+        renderer.render(level, anim, view);
+
+        const uint8_t* pal = renderer.palette();
+        const auto& px = renderer.pixels();
+        for (size_t i = 0; i < px.size(); ++i) std::memcpy(&rgb[i * 3], pal + px[i] * 3, 3);
+        SDL_UpdateTexture(tex, nullptr, rgb.data(), W * 3);
+        SDL_RenderClear(sdl);
+        SDL_RenderCopy(sdl, tex, nullptr, nullptr);
+        SDL_RenderPresent(sdl);
+
+        char title[160];
+        std::snprintf(title, sizeof title, "Shadow Caster Engine (dev) - %s  cell (%d,%d)  dir %d%s%s%s", info->name,
+                      player.x >> 22, player.y >> 22, (player.angle >> 8) & 255, player.noclip ? "  [noclip]" : "",
+                      player.message ? "  " : "", player.message ? player.message : "");
+        SDL_SetWindowTitle(win, title);
+        player.message = nullptr;
+    }
+    SDL_DestroyTexture(tex);
+    SDL_DestroyRenderer(sdl);
+    SDL_DestroyWindow(win);
+    SDL_Quit();
+    return 0;
+}

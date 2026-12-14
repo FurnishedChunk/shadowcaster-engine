@@ -1,0 +1,473 @@
+#include "render.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+
+#include "anim.h"
+#include "castr.h"
+#include "level.h"
+
+namespace {
+constexpr double kPi = 3.14159265358979323846;
+constexpr double kMaxDepth = 384.0;
+
+double sin8192(int i) { return std::sin(((i & 8191) + 0.5) * kPi / 4096.0); }
+
+double cot4096(int i) { return 1.0 / std::tan(((i & 4095) + 0.5) * kPi / 4096.0); }
+
+double cos256(int a) { return std::cos((a & 255) * 2.0 * kPi / 256.0); }
+double sin256(int a) { return std::sin((a & 255) * 2.0 * kPi / 256.0); }
+
+int floorInt(double v) { return static_cast<int>(std::floor(v)); }
+
+int roundHalfTrunc(double v) { return static_cast<int>(v + 0.5); }
+}
+
+bool Renderer::init(Catalogs& cat, int w, int h, std::string* err) {
+    cat_ = &cat;
+
+    W_ = std::min(w & ~3, 302);
+    H_ = std::min(h, 200);
+    cx_ = W_ / 2;
+    cy_ = H_ / 2;
+    frame_.assign(static_cast<size_t>(W_) * H_, 0);
+
+    colAngle_.resize(W_ + 1);
+    colCos_.resize(W_ + 1);
+    colRatio_.resize(W_ + 1);
+    for (int i = 0; i <= W_; ++i) {
+        colAngle_[i] = roundHalfTrunc(std::atan(static_cast<double>(cx_ - (i + 1)) / cx_) * 4096.0 / kPi);
+        colCos_[i] = sin8192(colAngle_[i] + 2048);
+        colRatio_[i] = static_cast<double>((i + 1) - cx_) / cx_;
+    }
+    rowRatio_.resize(H_);
+    for (int r = 0; r < H_; ++r) rowRatio_[r] = (cy_ - r + 0.5) / cx_;
+
+    auto need = [&](const char* name) {
+        const int n = cat.find(name);
+        if (n < 0 && err) *err = std::string("not found in the catalogs: ") + name;
+        return n;
+    };
+    startwalls = need("startwalls");
+    endwalls = need("endwalls");
+    startflats = need("startflats");
+    endflats = need("endflats");
+    const int startlights = need("startlights");
+    skyItem_ = need("sky");
+    sky1Item_ = need("sky1");
+    fogItem_ = need("fog");
+    fog1Item_ = need("fog1");
+    const int palItem = need("palette");
+    if (startwalls < 0 || endwalls < 0 || startflats < 0 || endflats < 0 || startlights < 0 || palItem < 0)
+        return false;
+    lightsItem_ = startlights + 1;
+
+    const std::vector<uint8_t>* pal = cat.get(palItem);
+    if (!pal || pal->size() < 768) {
+        if (err) *err = "cannot read the palette";
+        return false;
+    }
+    for (int i = 0; i < 768; ++i) pal_[i] = static_cast<uint8_t>((*pal)[i] * 255 / 63);
+
+    setLightType(0);
+    return !lightTable_.empty();
+}
+
+void Renderer::setLightType(int type) {
+    lightType_ = type;
+    std::vector<uint8_t> table;
+
+    const int item = lightsItem_ + (type == 3 ? 0 : type);
+    if (!cat_->getRaw(item, table) || table.size() < 256) {
+        std::fprintf(stderr, "cannot read the light table %d\n", type);
+        return;
+    }
+    if (type == 3) {
+        const std::vector<uint8_t>* gold = cat_->get(cat_->find("goldmask"));
+        if (gold && gold->size() >= 256)
+            for (auto& b : table) b = (*gold)[b];
+    }
+    lightTable_ = table;
+    lightStages_ = std::max(1, static_cast<int>(table.size() / 256));
+
+    if (type == 0 || type == 3) fillColor_ = 1;
+    else if (type == 4) fillColor_ = 0x52;
+    else fillColor_ = table.size() > 0x3AFF ? table[0x3AFF] : 1;
+
+    skyLeft_ = (type == 1) ? fogItem_ : skyItem_;
+    skyRight_ = (type == 1) ? fog1Item_ : sky1Item_;
+}
+
+const uint8_t* Renderer::shade(double z) const {
+
+    int i = std::clamp(static_cast<int>(z), 0, 384);
+    int stage = (lightStages_ * i) / lightK_;
+    if (stage >= lightStages_) stage = lightStages_ - 1;
+    return lightTable_.data() + stage * 256;
+}
+
+Renderer::Corner& Renderer::corner(const Level& lv, int i, int j) {
+    Corner& c = corners_[std::clamp(j, 0, 32) * 33 + std::clamp(i, 0, 32)];
+    if (c.frame == frameNo_) return c;
+    c.frame = frameNo_;
+    const double dx = 64.0 * i - v_.x;
+    const double dy = 64.0 * j - v_.y;
+    c.z = dx * cosA_ - dy * sinA_;
+    c.s = dx * sinA_ + dy * cosA_;
+    c.hf = lv.b(i, j) - v_.z;
+    c.hc = lv.d(i, j) - v_.z;
+    if (c.z >= 1.0) {
+        const double k = cx_ / c.z;
+        c.x = cx_ + floorInt(c.s * k);
+        c.yf = cy_ - floorInt(c.hf * k);
+        c.yc = cy_ - floorInt(c.hc * k);
+    }
+    return c;
+}
+
+bool Renderer::edgeVisible(Corner& P, Corner& Q) {
+    if (P.z > kMaxDepth && Q.z > kMaxDepth) return false;
+    if (P.z < 0 && Q.z < 0) return false;
+    const double ds = Q.s - P.s, dz = Q.z - P.z;
+    double tl = 0, tr = 0;
+    if (P.z < 1.0) {
+        const double den = ds + dz;
+        if (std::fabs(den) < 1.0 / 64.0) return false;
+        tl = -(P.s + P.z) / den;
+        if (P.z + tl * dz < 0) return false;
+        P.x = 0;
+    }
+    if (Q.z < 1.0) {
+        const double den = ds - dz;
+        if (std::fabs(den) < 1.0 / 64.0) return false;
+        tr = (P.z - P.s) / den;
+        if (P.z + tr * dz < 0) return false;
+        Q.x = W_;
+        if (P.z < 1.0 && tr < tl) return false;
+    }
+    return P.x != Q.x;
+}
+
+void Renderer::drawWall(const Level& lv, const Animations& anim, int edge, int x, int y, int value, int c0, int c1) {
+    int s = value;
+    if (value >= 0 && value < static_cast<int>(anim.wallXlat.size())) s = anim.wallXlat[value];
+    const std::vector<uint8_t>* tex = cat_->get(startwalls + s);
+    if (!tex || tex->size() < 130) return;
+    const int first = (*tex)[0] | ((*tex)[1] << 8);
+    const int rows = ((*tex)[0]) * 4;
+    int bottomH = 0;
+    double d = 0, t = 0;
+    int off = 0;
+    switch (edge) {
+        case 0: d = v_.y - 64.0 * y; t = v_.x; off = 4096; bottomH = lv.f(x, y); break;
+        case 1: d = 64.0 * (x + 1) - v_.x; t = v_.y; off = 2048; bottomH = lv.h(x + 1, y); break;
+        case 2: d = 64.0 * (y + 1) - v_.y; t = -v_.x; off = 4096; bottomH = lv.f(x, y + 1); break;
+        default: d = v_.x - 64.0 * x; t = -v_.y; off = 2048; bottomH = lv.h(x, y); break;
+    }
+    const int topH = bottomH + 4 * first;
+    const uint8_t* src = tex->data();
+    const size_t srcSize = tex->size();
+    for (int c = c0; c <= c1; ++c) {
+        const int theta = (A8192_ + colAngle_[c] + off) & 4095;
+        int col = floorInt(t + d * cot4096(theta)) & 63;
+        if (c == c0 && col == 63) col = 0;
+        if (c == c1 && col == 0) col = 63;
+        const double z = (d / sin8192(theta)) * colCos_[c];
+        if (z > kMaxDepth || z <= 0) continue;
+        const uint8_t* sh = shade(z);
+        const double p = z / (cx_ + 6);
+        const double e = (topH - v_.z) / p;
+        int topRow = cy_ - floorInt(e);
+        double read = (e - std::floor(e)) * p;
+        if (topRow < 0) {
+            read += -topRow * p;
+            topRow = 0;
+        }
+        const double b = (v_.z - bottomH) / p + 1.0;
+        int bottomRow = (b < cy_) ? cy_ + floorInt(b) : H_ - 1;
+        if (bottomRow < 0 || topRow >= H_) continue;
+        bottomRow = std::min(bottomRow, H_ - 1);
+        const size_t colStart = 130 + static_cast<size_t>(rows) * col;
+        for (int r = topRow; r <= bottomRow; ++r) {
+            const size_t idx = colStart + static_cast<size_t>(read);
+            const uint8_t px = idx < srcSize ? src[idx] : 0;
+            frame_[static_cast<size_t>(r) * W_ + c] = sh[px];
+            read += p;
+        }
+    }
+}
+
+void Renderer::processCell(const Level& lv, const Animations& anim, const Range& rg, std::vector<Range>& next) {
+    const int x = rg.cx, y = rg.cy;
+    Corner* c[4] = {&corner(lv, x, y), &corner(lv, x + 1, y), &corner(lv, x + 1, y + 1), &corner(lv, x, y + 1)};
+
+    for (int k = 0; k < 4; ++k) {
+        Corner& P = *c[k];
+        Corner& Q = *c[(k + 1) & 3];
+        if (!edgeVisible(P, Q)) continue;
+        if (!(P.x < Q.x)) continue;
+        int wall = 0;
+        switch (k) {
+            case 0: wall = lv.e(x, y); break;
+            case 1: wall = lv.g(x + 1, y); break;
+            case 2: wall = lv.e(x, y + 1); break;
+            default: wall = lv.g(x, y); break;
+        }
+        const int l = std::max(P.x, rg.l);
+        const int r = std::min(Q.x - 1, rg.r);
+        if (l > r) continue;
+        if (wall != 0) {
+            drawWall(lv, anim, k, x, y, wall, l, r);
+        } else {
+            static const int nx[4] = {0, 1, 0, -1}, ny[4] = {-1, 0, 1, 0};
+            const int tx = x + nx[k], ty = y + ny[k];
+            if (Level::inMap(tx, ty)) next.push_back({tx, ty, l, r});
+        }
+    }
+    addFace(lv, anim, rg, false);
+    if (!outdoor_) addFace(lv, anim, rg, true);
+}
+
+static void planeFrom(const double* p0, const double* p1, const double* p2, double* out) {
+    const double u[3] = {p0[0] - p1[0], p0[1] - p1[1], p0[2] - p1[2]};
+    const double v[3] = {p2[0] - p1[0], p2[1] - p1[1], p2[2] - p1[2]};
+    const double ns = u[1] * v[2] - u[2] * v[1];
+    const double nh = u[2] * v[0] - u[0] * v[2];
+    const double nz = u[0] * v[1] - u[1] * v[0];
+    out[0] = ns;
+    out[1] = nh;
+    out[2] = nz;
+    out[3] = ns * p0[0] + nh * p0[1] + nz * p0[2];
+}
+
+void Renderer::addFace(const Level& lv, const Animations& anim, const Range& rg, bool ceiling) {
+    const int x = rg.cx, y = rg.cy;
+    const int fl = lv.fl(x, y);
+    const int shape = ceiling ? (fl & 0x38) >> 3 : (fl & 7);
+    if (shape >= 4) return;
+    int value = ceiling ? lv.c(x, y) : lv.a(x, y);
+    if (value >= 0 && value < static_cast<int>(anim.flatXlat.size())) value = anim.flatXlat[value];
+    const std::vector<uint8_t>* tex = cat_->get(startflats + value);
+    if (!tex || tex->size() < 4096) return;
+
+    Corner* c[4] = {&corner(lv, x, y), &corner(lv, x + 1, y), &corner(lv, x + 1, y + 1), &corner(lv, x, y + 1)};
+    auto pv = [&](int i) {
+        const Corner& k = *c[i];
+        return PV{k.s, ceiling ? k.hc : k.hf, k.z, k.x, ceiling ? k.yc : k.yf};
+    };
+    auto plane3 = [&](int a, int b, int d, double* out) {
+        const PV A = pv(a), B = pv(b), D = pv(d);
+        const double pa[3] = {A.s, A.h, A.z}, pb[3] = {B.s, B.h, B.z}, pd[3] = {D.s, D.h, D.z};
+        planeFrom(pa, pb, pd, out);
+    };
+    const uint8_t* t = tex->data();
+    double plane[4];
+    if (shape == 0) {
+        const double h = (ceiling ? lv.d(x, y) : lv.b(x, y)) - v_.z;
+        if (!ceiling && h >= 0) return;
+        if (ceiling && h <= 0) return;
+        std::vector<PV> poly = ceiling ? std::vector<PV>{pv(3), pv(2), pv(1), pv(0)}
+                                       : std::vector<PV>{pv(0), pv(1), pv(2), pv(3)};
+        addPolygon(poly, rg, ceiling, false, h, nullptr, t);
+    } else if (shape == 1) {
+        if (ceiling) {
+            plane3(3, 2, 1, plane);
+            addPolygon({pv(3), pv(2), pv(1), pv(0)}, rg, ceiling, true, 0, plane, t);
+        } else {
+            plane3(0, 1, 2, plane);
+            addPolygon({pv(0), pv(1), pv(2), pv(3)}, rg, ceiling, true, 0, plane, t);
+        }
+    } else {
+        static const int floorTri[2][2][3] = {{{0, 1, 2}, {2, 3, 0}}, {{0, 1, 3}, {1, 2, 3}}};
+        static const int ceilTri[2][2][3] = {{{3, 2, 1}, {3, 1, 0}}, {{3, 2, 0}, {2, 1, 0}}};
+        const auto& tri = ceiling ? ceilTri[shape - 2] : floorTri[shape - 2];
+        for (int k = 0; k < 2; ++k) {
+            plane3(tri[k][0], tri[k][1], tri[k][2], plane);
+            addPolygon({pv(tri[k][0]), pv(tri[k][1]), pv(tri[k][2])}, rg, ceiling, true, 0, plane, t);
+        }
+    }
+}
+
+void Renderer::addPolygon(std::vector<PV> poly, const Range& rg, bool ceiling, bool slope, double planeH,
+                          const double* plane, const uint8_t* tex) {
+
+    const double N = slope ? 1.0 : std::max(1.0, std::fabs(planeH));
+    std::vector<PV> clipped;
+    const size_t n = poly.size();
+    for (size_t i = 0; i < n; ++i) {
+        const PV& a = poly[i];
+        const PV& b = poly[(i + 1) % n];
+        if (a.z >= N) clipped.push_back(a);
+        if ((a.z >= N) != (b.z >= N)) {
+            const double t = (N - a.z) / (b.z - a.z);
+            PV m{a.s + (b.s - a.s) * t, a.h + (b.h - a.h) * t, N, 0, 0};
+            const double k = cx_ / N;
+            m.x = cx_ + floorInt(m.s * k);
+            m.y = cy_ - floorInt(m.h * k);
+            clipped.push_back(m);
+        }
+    }
+    const int m = static_cast<int>(clipped.size());
+    if (m < 3) return;
+
+    int top = 0;
+    for (int i = 1; i < m; ++i)
+        if (clipped[i].y < clipped[top].y) top = i;
+    struct Walker { int from, to; int64_t x, step; int yEnd; };
+    auto setup = [&](Walker& w, int from, int to) {
+        w.from = from;
+        w.to = to;
+        w.x = static_cast<int64_t>(clipped[from].x) * 65536;
+        const int dy = clipped[to].y - clipped[from].y;
+        w.step = dy != 0 ? (static_cast<int64_t>(clipped[to].x - clipped[from].x) * 65536) / dy : 0;
+        w.yEnd = clipped[to].y;
+    };
+    Walker left{}, right{};
+    setup(left, top, (top - 1 + m) % m);
+    setup(right, top, (top + 1) % m);
+    int used = 2;
+    int y = clipped[top].y;
+    while (true) {
+        while (left.yEnd <= y && used <= m) {
+            if (left.to == right.to) { used = m + 1; break; }
+            setup(left, left.to, (left.to - 1 + m) % m);
+            ++used;
+        }
+        while (right.yEnd <= y && used <= m) {
+            if (right.to == left.to) { used = m + 1; break; }
+            setup(right, right.to, (right.to + 1) % m);
+            ++used;
+        }
+        if (left.yEnd <= y || right.yEnd <= y) break;
+        const int end = std::min(left.yEnd, right.yEnd);
+        for (; y < end; ++y) {
+            if (y >= H_) return;
+            if (y >= 0) {
+                int l = static_cast<int>(left.x >> 16);
+                int r = static_cast<int>(right.x >> 16);
+                l = std::max(l, rg.l);
+                r = std::min(r, rg.r);
+                if (l < rg.r && r > l) {
+                    Span sp{};
+                    sp.slope = slope;
+                    sp.tex = tex;
+                    sp.row = y;
+                    sp.c0 = l;
+                    sp.c1 = r;
+                    if (!slope) {
+                        const double z = planeH / rowRatio_[y];
+                        if (z > kMaxDepth || z <= 0) goto next;
+                        sp.zl = sp.zr = z;
+                    } else {
+                        const double dl = plane[2] + plane[1] * rowRatio_[y] + plane[0] * colRatio_[l];
+                        const double dr = plane[2] + plane[1] * rowRatio_[y] + plane[0] * colRatio_[r];
+                        if (dl == 0 || dr == 0) goto next;
+                        sp.zl = plane[3] / dl;
+                        sp.zr = plane[3] / dr;
+                        if (sp.zl < 1 || sp.zl > kMaxDepth || sp.zr < 1 || sp.zr > kMaxDepth) goto next;
+                    }
+                    {
+                        const uint32_t zKey = static_cast<uint32_t>(std::min(4095, static_cast<int>(sp.zl * 8)));
+                        const uint32_t colKey = static_cast<uint32_t>(255 - std::min(l, 255));
+                        sp.key = (zKey << 20) | (ceiling ? 0x80000u : 0u) | (colKey << 11) |
+                                 static_cast<uint32_t>(spans_.size() & 0x7FF);
+                        spans_.push_back(sp);
+                    }
+                }
+            }
+        next:
+            left.x += left.step;
+            right.x += right.step;
+        }
+    }
+}
+
+void Renderer::drawSpan(const Span& sp) {
+    const uint8_t* sh = shade(sp.zl);
+    uint8_t* dst = frame_.data() + static_cast<size_t>(sp.row) * W_;
+
+    const double xl = v_.x + sp.zl * cosA_ + sp.zl * sinA_ * colRatio_[sp.c0];
+    const double yl = v_.y - sp.zl * sinA_ + sp.zl * cosA_ * colRatio_[sp.c0];
+    double dx, dy;
+    if (!sp.slope) {
+        dx = sp.zl * sinA_ / cx_;
+        dy = sp.zl * cosA_ / cx_;
+    } else {
+        const double xr = v_.x + sp.zr * cosA_ + sp.zr * sinA_ * colRatio_[sp.c1];
+        const double yr = v_.y - sp.zr * sinA_ + sp.zr * cosA_ * colRatio_[sp.c1];
+        const int count = sp.c1 - sp.c0;
+        dx = (xr - xl) / count;
+        dy = (yr - yl) / count;
+    }
+    double X = xl, Y = yl;
+    for (int c = sp.c0; c < sp.c1; ++c) {
+        const int tx = floorInt(X) & 63;
+        const int ty = floorInt(Y) & 63;
+        dst[c] = sh[sp.tex[ty * 64 + tx]];
+        X += dx;
+        Y += dy;
+    }
+}
+
+void Renderer::render(const Level& lv, const Animations& anim, const View& v) {
+    v_ = v;
+
+    std::fill(frame_.begin(), frame_.end(), fillColor_);
+
+    if (outdoor_) {
+        const std::vector<uint8_t>* left = cat_->get(skyLeft_);
+        const std::vector<uint8_t>* right = cat_->get(skyRight_);
+        if (left && right && left->size() > 8 && right->size() > 8) {
+            const int skyW = (*left)[0] | ((*left)[1] << 8);
+            const int skyH = (*left)[2] | ((*left)[3] << 8);
+            const int rows = std::min(skyH, H_);
+            const int skip = skyH - rows;
+            const int P = 2 * (255 - v.angle);
+            int firstW, firstCol;
+            const std::vector<uint8_t>* firstPic;
+            const std::vector<uint8_t>* secondPic;
+            if (P < 256) { firstPic = left; secondPic = right; firstCol = P; firstW = 255 - P; }
+            else { firstPic = right; secondPic = left; firstCol = P - 255; firstW = 511 - P; }
+            firstW = std::min(firstW, W_);
+            for (int r = 0; r < rows; ++r) {
+                const size_t srcRow = 8 + static_cast<size_t>(r + skip) * skyW;
+                uint8_t* dst = frame_.data() + static_cast<size_t>(r) * W_;
+                for (int i = 0; i < W_; ++i) {
+                    const std::vector<uint8_t>* pic = i < firstW ? firstPic : secondPic;
+                    const int col = i < firstW ? firstCol + i : i - firstW;
+                    const size_t idx = srcRow + col;
+                    dst[i] = idx < pic->size() ? (*pic)[idx] : 0;
+                }
+            }
+        }
+    }
+
+    ++frameNo_;
+    spans_.clear();
+    A8192_ = v.angle * 32;
+    cosA_ = cos256(v.angle);
+    sinA_ = sin256(v.angle);
+    const int vx = std::clamp(static_cast<int>(std::floor(v.x / 64.0)), 0, 31);
+    const int vy = std::clamp(static_cast<int>(std::floor(v.y / 64.0)), 0, 31);
+    std::vector<Range> cur{{vx, vy, 0, W_ - 1}}, next;
+    for (int gen = 0; gen < 256 && !cur.empty(); ++gen) {
+        next.clear();
+        for (size_t i = 0; i < cur.size(); ++i) {
+            Range rg = cur[i];
+            if (rg.cx == -1) continue;
+            for (size_t j = i + 1; j < cur.size(); ++j) {
+                Range& o = cur[j];
+                if (o.cx != rg.cx || o.cy != rg.cy) continue;
+                if (rg.r + 1 == o.l) { rg.r = o.r; o.cx = -1; }
+                else if (rg.l - 1 == o.r) { rg.l = o.l; o.cx = -1; }
+                break;
+            }
+            processCell(lv, anim, rg, next);
+        }
+        cur.swap(next);
+    }
+
+    std::stable_sort(spans_.begin(), spans_.end(), [](const Span& a, const Span& b) { return a.key > b.key; });
+    for (const Span& sp : spans_) drawSpan(sp);
+}
