@@ -26,9 +26,11 @@ void Player::placeAtCell(const Level& lv, int cellX, int cellY, int dir256) {
 
 static const int8_t kShakeA[16][2] = {{4, 2}, {3, 3}, {3, 4}, {2, 5}, {2, 6}, {3, 7}, {4, 8}, {4, 9},
                                       {4, 8}, {3, 7}, {3, 6}, {2, 5}, {2, 4}, {3, 3}, {3, 2}, {4, 1}};
+static const int8_t kShakeB[16][2] = {{4, -4}, {4, -3}, {4, -2}, {4, -1}, {4, 0}, {4, 1}, {4, 2}, {4, 3},
+                                      {4, 4},  {4, 3},  {4, 2},  {4, 1},  {4, 0}, {4, -1}, {4, -2}, {4, -3}};
 
-void Player::shakeStepHalf() {
-    if (shakeCount > 0) {
+void Player::shakeStepHalf(bool lava) {
+    if (lava ? shakeCount >= 0 : shakeCount > 0) {
         --shakeCount;
         return;
     }
@@ -36,6 +38,38 @@ void Player::shakeStepHalf() {
     shakeZ = pair[1] * 0x9F00 / 2;
     shakeCount = pair[0] * 4;
     if (++shakeK == shakeLen) shakeK = 0;
+}
+
+void Player::shakeStep(const int8_t (*table)[2]) {
+    if (shakeCount > 0) {
+        --shakeCount;
+        return;
+    }
+    const int8_t* pair = table[shakeK & 15];
+    shakeZ = pair[1] * 0x9F00;
+    shakeCount = pair[0];
+    if (++shakeK == shakeLen) shakeK = 0;
+}
+
+void Player::stateTick(const Level& lv) {
+    if (state == 2) {
+        vertical(lv);
+    } else if (state == 8) {
+        vertical(lv);
+        shakeStep(kShakeA);
+
+        if (swayYDir != 0) { if (++swayY >= 12) swayYDir = 0; }
+        else { if (--swayY <= -12) swayYDir = 1; }
+        if (swayXDir != 0) { if (--swayX <= -32) swayXDir = 0; }
+        else { if (++swayX >= 32) swayXDir = 1; }
+        shakeX = swayX * 2048;
+        shakeY = swayY * 2048;
+    } else if (state == 0x40) {
+
+        shakeStep(kShakeB);
+        vertical(lv);
+
+    }
 }
 
 void Player::setState2() {
@@ -52,7 +86,6 @@ void Player::setState2() {
 void Player::setState8() {
 
     state = 8;
-
     shakeLen = 16;
     shakeX = shakeY = shakeZ = 0;
     fwdMax = 0x10000;
@@ -192,5 +225,5 @@ void Player::tick(const Level& lv) {
     }
     if (speed != 0 && !step(lv, (moveDir >> 8) & 255, speed)) speed = 0;
     angle &= 0xFFFF;
-    vertical(lv);
+    stateTick(lv);
 }

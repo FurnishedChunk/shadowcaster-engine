@@ -18,7 +18,9 @@ struct Player {
     int shakeLen = 32;
     int shakeCount = 0;
 
-    void shakeStepHalf();
+    int swayY = 0, swayYDir = 1, swayX = 0, swayXDir = 1;
+
+    void shakeStepHalf(bool lava = false);
 
     int boxW = 35, boxD = 35, boxH = 38;
 
@@ -50,4 +52,6 @@ private:
     bool step(const Level& lv, int dir256, int32_t spd);
     bool canOccupy(const Level& lv, int32_t X, int32_t Y) const;
     void vertical(const Level& lv);
+    void stateTick(const Level& lv);
+    void shakeStep(const int8_t (*table)[2]);
 };

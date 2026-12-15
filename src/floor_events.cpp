@@ -63,7 +63,7 @@ void lavaTick(Event& e, void* ctx) {
         }
     }
     ++e.count;
-    p.shakeStepHalf();
+    p.shakeStepHalf(true);
 
 }
 
