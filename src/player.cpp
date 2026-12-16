@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "collide.h"
 #include "level.h"
 
 namespace {
@@ -124,45 +125,43 @@ void Player::perFrame(const Level& lv) {
     }
 }
 
-bool Player::canOccupy(const Level& lv, int32_t X, int32_t Y) const {
-    const int xmin = (X >> 16) - boxW / 2, xmax = xmin + boxW;
-    const int ymin = (Y >> 16) - boxD / 2, ymax = ymin + boxD;
-    const int cx0 = xmin >> 6, cx1 = (xmax - 1) >> 6;
-    const int cy0 = ymin >> 6, cy1 = (ymax - 1) >> 6;
+bool Player::fits(const Level& lv, int32_t X, int32_t Y, int32_t Z) const {
+    if (!col) return true;
+    return !col->hits(lv, X, Y, makeBox(X, Y, Z, boxW, boxD, boxH));
+}
 
-    for (int gx = cx0 + 1; gx <= cx1; ++gx)
-        for (int cy = cy0; cy <= cy1; ++cy)
-            if (lv.g(gx, cy) != 0 || lv.solid(gx - 1, cy) != lv.solid(gx, cy)) return false;
+bool Player::slide(const Level& lv, int32_t dx, int32_t dy, int32_t dz) {
+    if (noclip) {
+        x = std::clamp(x + dx, 0x10000, kWorldMax - 1);
+        y = std::clamp(y + dy, 0x10000, kWorldMax - 1);
+        z += dz;
+        return true;
+    }
 
-    for (int gy = cy0 + 1; gy <= cy1; ++gy)
-        for (int cx = cx0; cx <= cx1; ++cx)
-            if (lv.e(cx, gy) != 0 || lv.solid(cx, gy - 1) != lv.solid(cx, gy)) return false;
-    return true;
+    if (fits(lv, x + dx, y + dy, z + dz)) { x += dx; y += dy; z += dz; return true; }
+    if (fits(lv, x, y + dy, z + dz)) { y += dy; z += dz; return true; }
+    if (fits(lv, x + dx, y, z + dz)) { x += dx; z += dz; return true; }
+    return false;
 }
 
 bool Player::step(const Level& lv, int dir256, int32_t spd) {
     const int32_t dx = mul16(spd, cos256(dir256));
     const int32_t dy = -mul16(spd, sin256(dir256));
-    const int32_t ox = x, oy = y;
-    if (noclip) {
-        x = std::clamp(x + dx, 0x10000, kWorldMax - 1);
-        y = std::clamp(y + dy, 0x10000, kWorldMax - 1);
-        if (onStep) onStep(onStepCtx);
-        return true;
-    }
-    if (canOccupy(lv, x + dx, y + dy)) { x += dx; y += dy; }
-    else if (canOccupy(lv, x, y + dy)) { y += dy; }
-    else if (canOccupy(lv, x + dx, y)) { x += dx; }
-    else return false;
+    const int32_t ox = x, oy = y, oz = z;
+    if (!slide(lv, dx, dy, 0)) return false;
 
-    const int top = (z >> 16) + boxH;
-    if (top >= (lv.ceilingHeight(x, y) >> 16) && lv.floorType(x >> 22, y >> 22) != 3) {
-        message = "You Are Too Big To Fit.";
-        x = ox;
-        y = oy;
-        return false;
+    if (!noclip) {
+        const int top = (z >> 16) + boxH;
+        if (top >= (lv.ceilingHeight(x, y) >> 16) && lv.floorType(x >> 22, y >> 22) != 3) {
+            message = "You Are Too Big To Fit.";
+            x = ox;
+            y = oy;
+            z = oz;
+            return false;
+        }
     }
     if (onStep) onStep(onStepCtx);
+    lastStepDir = dir256 & 255;
     return true;
 }
 
@@ -175,11 +174,12 @@ void Player::vertical(const Level& lv) {
         return;
     }
     if (state != 2 && state != 8) return;
+
     if (jump > 1) {
         --jump;
         hold = 7;
-        z += 0x13E00;
-        if (ceilZ - 0xC6C00 < z) { jump = 1; hold = 0; }
+        const bool moved = slide(lv, 0, 0, 0x13E00);
+        if (!moved || ceilZ - 0xC6C00 < z) { jump = 1; hold = 0; }
     } else if (jump == 1) {
         --hold;
         fall = 0;
@@ -190,14 +190,14 @@ void Player::vertical(const Level& lv) {
         }
     } else if (z > floorZ) {
         ++fall;
-        z -= ((fall / 2) + 1) * 0x9F00;
+        if (!slide(lv, 0, 0, -((fall / 2) + 1) * 0x9F00)) fall = 0;
         if (z < floorZ) {
             z = floorZ;
             if (fall >= 4) jump = fall / 3;
             fall = 0;
         }
     } else if (z < floorZ) {
-        z += 0x9F00;
+        slide(lv, 0, 0, 0x9F00);
     }
 }
 

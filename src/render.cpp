@@ -346,9 +346,11 @@ void Renderer::addPolygon(std::vector<PV> poly, const Range& rg, bool ceiling, b
             if (y >= 0) {
                 int l = static_cast<int>(left.x >> 16);
                 int r = static_cast<int>(right.x >> 16);
+
+                const int rEnd = rg.r + 1;
                 l = std::max(l, rg.l);
-                r = std::min(r, rg.r);
-                if (l < rg.r && r > l) {
+                r = std::min(r, rEnd);
+                if (l < rEnd && r > l) {
                     Span sp{};
                     sp.slope = slope;
                     sp.tex = tex;

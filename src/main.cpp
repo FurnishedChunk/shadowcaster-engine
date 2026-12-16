@@ -20,6 +20,7 @@
 #include "level.h"
 #include "lib_archive.h"
 #include "player.h"
+#include "collide.h"
 #include "events.h"
 #include "floor_events.h"
 #include "render.h"
@@ -161,6 +162,8 @@ int main(int argc, char** argv) {
     Level level;
     Player player;
     EventTable events;
+    Collision collision;
+    player.col = &collision;
     FloorEvents floorEvents;
     floorEvents.player = &player;
     floorEvents.level = &level;
@@ -175,6 +178,7 @@ int main(int argc, char** argv) {
             return false;
         }
         level = next;
+        collision.build(level);
         events.clearAll();
 
         level.setFloorVars(cat, renderer.startflats);

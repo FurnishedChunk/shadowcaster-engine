@@ -3,6 +3,7 @@
 #include <cstdint>
 
 struct Level;
+class Collision;
 
 struct Player {
 
@@ -35,6 +36,8 @@ struct Player {
     bool airborne = false;
     int prevFloorType = 0;
     bool noclip = false;
+    const Collision* col = nullptr;
+    int lastStepDir = 0;
     const char* message = nullptr;
 
     void (*onStep)(void* ctx) = nullptr;
@@ -50,7 +53,8 @@ private:
     void setState8();
     void setState40();
     bool step(const Level& lv, int dir256, int32_t spd);
-    bool canOccupy(const Level& lv, int32_t X, int32_t Y) const;
+    bool slide(const Level& lv, int32_t dx, int32_t dy, int32_t dz);
+    bool fits(const Level& lv, int32_t X, int32_t Y, int32_t Z) const;
     void vertical(const Level& lv);
     void stateTick(const Level& lv);
     void shakeStep(const int8_t (*table)[2]);

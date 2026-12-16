@@ -6,6 +6,7 @@ A from-scratch, native Windows engine for the DOS game *Shadow Caster*. This bra
 
 - **No game data is included.** You need your own copy of the DOS CD-ROM version. Point the engine at its data folder with `--data`. The folder must contain `SHADOW.LIB`, `CD_CASTR.DAT` and `HD_CASTR.DAT`.
 - The code is written from scratch and does not copy code from the original game or from other engines.
+- Since this engine is attempting to reproduce the original code without using it directly, there may be some slight differences.
 
 ## Status
 
