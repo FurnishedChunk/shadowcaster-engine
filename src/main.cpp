@@ -21,6 +21,8 @@
 #include "lib_archive.h"
 #include "player.h"
 #include "collide.h"
+#include "debug_menu.h"
+#include "door.h"
 #include "events.h"
 #include "floor_events.h"
 #include "render.h"
@@ -70,7 +72,8 @@ struct Options {
 void usage() {
     std::printf(
         "usage: scengine --data <folder> [--map <name>] [--start x,y[,dir]] [--view WxH] [--scale n]\n"
-        "  keys: arrows / numpad 1-9 to walk, N = noclip, [ ] = previous / next map, Esc = quit\n");
+        "  keys: arrows / numpad 1-9 to walk, right click or O = use a door, N = noclip,\n"
+        "        [ ] = previous / next map, F11 = debug options, Esc = quit\n");
 }
 
 bool parseArgs(int argc, char** argv, Options& o) {
@@ -163,7 +166,9 @@ int main(int argc, char** argv) {
     Player player;
     EventTable events;
     Collision collision;
+    Doors doors;
     player.col = &collision;
+    renderer.setDoors(&doors);
     FloorEvents floorEvents;
     floorEvents.player = &player;
     floorEvents.level = &level;
@@ -177,9 +182,14 @@ int main(int argc, char** argv) {
             showError(err);
             return false;
         }
-        level = next;
-        collision.build(level);
         events.clearAll();
+        level = next;
+
+        if (!doors.load(lib, cat, m.name, renderer.startwalls, level, &err)) {
+            showError(err);
+            return false;
+        }
+        collision.build(level, &doors);
 
         level.setFloorVars(cat, renderer.startflats);
         renderer.setLightType(m.light);
@@ -247,6 +257,25 @@ int main(int argc, char** argv) {
     Uint64 last = SDL_GetPerformanceCounter();
     View view = makeView();
     bool running = true;
+    DebugMenu menu;
+    menu.add("NOCLIP (N)", &player.noclip);
+    menu.add("DRAW CLIPPED BOTTOM ROW", &renderer.drawClippedBottomRow);
+
+    const char* shownMessage = nullptr;
+    Uint64 messageUntil = 0;
+
+    auto rightClick = [&](int wx, int wy) {
+        int ww = 1, wh = 1;
+        SDL_GetWindowSize(win, &ww, &wh);
+        const int col = wx * W / std::max(1, ww);
+        const int row = wy * H / std::max(1, wh);
+        if (col <= 0 || col >= W || row <= 0 || row >= H) return;
+        const int d = renderer.pickDoor(col, row);
+        if (d < 0) return;
+        const char* msg = nullptr;
+        if (!doors.use(d, player, collision, events, &msg)) doors.use(d, player, collision, events, &msg);
+        if (msg) player.message = msg;
+    };
     while (running) {
         SDL_Event ev;
         while (SDL_PollEvent(&ev)) {
@@ -255,6 +284,21 @@ int main(int argc, char** argv) {
                 const bool down = ev.type == SDL_KEYDOWN;
                 const SDL_Scancode sc = ev.key.keysym.scancode;
                 const Uint16 mod = ev.key.keysym.mod;
+
+                if (down && !ev.key.repeat && sc == SDL_SCANCODE_F11) {
+                    menu.toggleOpen();
+                    player.fwd = player.back = player.strafeL = player.strafeR = player.turnL = player.turnR = false;
+                    continue;
+                }
+                if (menu.isOpen()) {
+                    if (down && sc == SDL_SCANCODE_ESCAPE) menu.close();
+                    if (down && sc == SDL_SCANCODE_UP) menu.up();
+                    if (down && sc == SDL_SCANCODE_DOWN) menu.down();
+                    if (down && (sc == SDL_SCANCODE_RETURN || sc == SDL_SCANCODE_LEFT || sc == SDL_SCANCODE_RIGHT ||
+                                 sc == SDL_SCANCODE_SPACE))
+                        menu.flip();
+                    continue;
+                }
                 if (down && sc == SDL_SCANCODE_ESCAPE) running = false;
                 if (down && sc == SDL_SCANCODE_Q && (mod & KMOD_CTRL)) running = false;
                 if (down && sc == SDL_SCANCODE_X && (mod & KMOD_ALT)) running = false;
@@ -262,7 +306,15 @@ int main(int argc, char** argv) {
                 if (down && !ev.key.repeat && ev.key.keysym.sym == SDLK_RIGHTBRACKET) cycleMap(1);
                 if (down && !ev.key.repeat && ev.key.keysym.sym == SDLK_LEFTBRACKET) cycleMap(-1);
                 setKey(player, sc, down);
+
+                if (down && !ev.key.repeat && sc == SDL_SCANCODE_O) {
+                    int mx = 0, my = 0;
+                    SDL_GetMouseState(&mx, &my);
+                    rightClick(mx, my);
+                }
             }
+            if (ev.type == SDL_MOUSEBUTTONDOWN && ev.button.button == SDL_BUTTON_RIGHT && !menu.isOpen())
+                rightClick(ev.button.x, ev.button.y);
         }
         const Uint64 now = SDL_GetPerformanceCounter();
         acc += (now - last) * 1000.0 / SDL_GetPerformanceFrequency();
@@ -295,17 +347,23 @@ int main(int argc, char** argv) {
         const uint8_t* pal = renderer.palette();
         const auto& px = renderer.pixels();
         for (size_t i = 0; i < px.size(); ++i) std::memcpy(&rgb[i * 3], pal + px[i] * 3, 3);
+        menu.draw(rgb, W, H);
         SDL_UpdateTexture(tex, nullptr, rgb.data(), W * 3);
         SDL_RenderClear(sdl);
         SDL_RenderCopy(sdl, tex, nullptr, nullptr);
         SDL_RenderPresent(sdl);
 
-        char title[160];
+        if (player.message) {
+            shownMessage = player.message;
+            messageUntil = SDL_GetTicks64() + 4000;
+            player.message = nullptr;
+        }
+        if (shownMessage && SDL_GetTicks64() >= messageUntil) shownMessage = nullptr;
+        char title[192];
         std::snprintf(title, sizeof title, "Shadow Caster Engine (dev) - %s  cell (%d,%d)  dir %d%s%s%s", info->name,
                       player.x >> 22, player.y >> 22, (player.angle >> 8) & 255, player.noclip ? "  [noclip]" : "",
-                      player.message ? "  " : "", player.message ? player.message : "");
+                      shownMessage ? "  " : "", shownMessage ? shownMessage : "");
         SDL_SetWindowTitle(win, title);
-        player.message = nullptr;
     }
     SDL_DestroyTexture(tex);
     SDL_DestroyRenderer(sdl);

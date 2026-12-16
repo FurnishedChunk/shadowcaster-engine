@@ -7,6 +7,7 @@
 class Catalogs;
 class Animations;
 struct Level;
+class Doors;
 
 struct View {
     double x = 0, y = 0, z = 0;
@@ -20,6 +21,11 @@ public:
     void setLightType(int type);
     void setOutdoor(bool outdoor) { outdoor_ = outdoor; }
     void render(const Level& lv, const Animations& anim, const View& v);
+    void setDoors(const Doors* doors) { doors_ = doors; }
+
+    bool drawClippedBottomRow = false;
+
+    int pickDoor(int col, int row) const;
 
     int width() const { return W_; }
     int height() const { return H_; }
@@ -32,6 +38,11 @@ private:
     struct Range { int cx, cy, l, r; };
     struct Span {
         uint32_t key;
+        int kind = 0;
+        int door = -1, col = 0;
+        const uint8_t* colData = nullptr;
+        size_t colRows = 0;
+        double z = 0, topRel = 0, botNeg = 0;
         bool slope;
         const uint8_t* tex;
         int row, c0, c1;
@@ -48,6 +59,8 @@ private:
     void addPolygon(std::vector<PV> poly, const Range& rg, bool ceiling, bool slope, double planeH,
                     const double* plane, const uint8_t* tex);
     void drawSpan(const Span& sp);
+    void renderDoor(const Level& lv, const Animations& anim, const Range& rg);
+    void drawDoorColumn(const Span& sp);
     const uint8_t* shade(double z) const;
 
     Catalogs* cat_ = nullptr;
@@ -71,4 +84,5 @@ private:
     int frameNo_ = 0;
     Corner corners_[33 * 33];
     std::vector<Span> spans_;
+    const Doors* doors_ = nullptr;
 };

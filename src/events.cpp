@@ -28,6 +28,7 @@ void EventTable::release(Event* ev) {
             ev_[i].kind = 0;
             ev_[i].count = 0;
             ev_[i].v15 = 0;
+            ev_[i].owner = nullptr;
             break;
         }
     }
@@ -49,6 +50,7 @@ void EventTable::clearAll() {
         e.kind = 0;
         e.count = 0;
         e.v15 = 0;
+        e.owner = nullptr;
     }
     used_ = 0;
 }

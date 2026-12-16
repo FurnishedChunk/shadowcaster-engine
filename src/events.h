@@ -12,6 +12,7 @@ struct Event {
     int32_t v09 = 0, v0D = 0, v11 = 0;
     int32_t v15 = 0;
     EventHandler handler = nullptr;
+    void* owner = nullptr;
 };
 
 class EventTable {

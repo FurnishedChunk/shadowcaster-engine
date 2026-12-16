@@ -3,9 +3,11 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 
 #include "anim.h"
 #include "castr.h"
+#include "door.h"
 #include "level.h"
 
 namespace {
@@ -198,10 +200,122 @@ void Renderer::drawWall(const Level& lv, const Animations& anim, int edge, int x
     }
 }
 
+void Renderer::renderDoor(const Level& lv, const Animations& anim, const Range& rg) {
+    const int x = rg.cx, y = rg.cy;
+    const int idx = doors_ ? doors_->find(x, y) : -1;
+    if (idx < 0) {
+        std::fprintf(stderr, "RenderDoor: Door not located\n");
+        std::exit(1);
+    }
+    const Door& d = doors_->list()[idx];
+    if (d.width == 0) return;
+
+    const bool alongX = !d.yDir;
+    double ex[2], ey[2];
+    if (alongX) { ex[0] = 64.0 * x; ex[1] = 64.0 * x + d.width; ey[0] = ey[1] = 64.0 * y + 32; }
+    else { ey[0] = 64.0 * y; ey[1] = 64.0 * y + d.width; ex[0] = ex[1] = 64.0 * x + 32; }
+
+    double es[2], ez[2];
+    int ec[2];
+    for (int k = 0; k < 2; ++k) {
+        const double dx = ex[k] - v_.x, dy = ey[k] - v_.y;
+        es[k] = dx * sinA_ + dy * cosA_;
+        ez[k] = dx * cosA_ - dy * sinA_;
+        ec[k] = ez[k] >= 1.0 ? cx_ + floorInt(es[k] * cx_ / ez[k]) : -1;
+    }
+    if (ez[0] > kMaxDepth && ez[1] > kMaxDepth) return;
+    if (ez[0] < 0 && ez[1] < 0) return;
+    if (ez[0] < 1.0 && ez[1] < 1.0) return;
+    for (int k = 0; k < 2; ++k) {
+        if (ez[k] >= 1.0) continue;
+
+        const int o = 1 - k;
+        const double t = ez[k] / (ez[k] - ez[o]);
+        const double sCross = es[k] + (es[o] - es[k]) * t;
+        ec[k] = sCross < 0 ? 0 : W_;
+    }
+
+    const int lo = std::max(std::min(ec[0], ec[1]), rg.l);
+    const int hi = std::min(std::max(ec[0], ec[1]) - 1, rg.r);
+    if (lo > hi) return;
+
+    int s = d.texValue;
+    if (s >= 0 && s < static_cast<int>(anim.wallXlat.size())) s = anim.wallXlat[s];
+    const std::vector<uint8_t>* tex = cat_->get(startwalls + s);
+    if (!tex || tex->size() < 130) return;
+    const size_t rows = static_cast<size_t>((*tex)[0]) * 4;
+    const int off = alongX ? 4096 : 2048;
+    const double dist = alongX ? v_.y - ey[0] : ex[0] - v_.x;
+    const double shift = alongX ? v_.x + 64 - (64.0 * x + d.width) : v_.y + 64 - (64.0 * y + d.width);
+
+    const int bottomH = lv.B[y * 32 + x];
+    const double topRel = bottomH + d.height - v_.z;
+    const double botNeg = v_.z - bottomH;
+    for (int c = lo; c <= hi; ++c) {
+        const int theta = (A8192_ + colAngle_[c] + off) & 4095;
+        const double z = (std::fabs(dist) / sin8192(theta)) * colCos_[c];
+        if (z < 1.0 || z > kMaxDepth) continue;
+        const int col = floorInt(dist * cot4096(theta) + shift) & 63;
+        const size_t start = 130 + rows * col;
+        if (start >= tex->size()) continue;
+        Span sp{};
+        sp.kind = d.transparent ? 4 : 2;
+        sp.door = idx;
+        sp.col = c;
+        sp.colData = tex->data() + start;
+        sp.colRows = std::min(rows, tex->size() - start);
+        sp.z = z;
+        sp.topRel = topRel;
+        sp.botNeg = botNeg;
+        sp.slope = false;
+        const uint32_t zKey = static_cast<uint32_t>(std::min(4095.0, std::floor(z * 8.0)));
+        sp.key = (zKey << 20) | (static_cast<uint32_t>(255 - c) << 11) |
+                 (static_cast<uint32_t>(spans_.size()) & 0x7FF);
+        spans_.push_back(sp);
+    }
+}
+
+void Renderer::drawDoorColumn(const Span& sp) {
+    const uint8_t* sh = shade(sp.z);
+    const double p = sp.z / cx_;
+    int topRow = cy_ - floorInt(sp.topRel * cx_ / sp.z);
+    double read = 0;
+    if (topRow < 0) {
+        read += -topRow * p;
+        topRow = 0;
+    }
+    int bottomRow = cy_ + floorInt(sp.botNeg * cx_ / sp.z + 1.0);
+    const bool clipped = bottomRow > H_ - 1;
+    if (clipped) bottomRow = H_ - 1;
+    if (bottomRow <= 0 || topRow >= H_) return;
+
+    int last = sp.kind == 4 ? bottomRow - 1 : bottomRow;
+    if (sp.kind == 4 && clipped && drawClippedBottomRow) last = bottomRow;
+    for (int r = topRow; r <= last; ++r) {
+        const size_t i = static_cast<size_t>(read);
+        const uint8_t px = i < sp.colRows ? sp.colData[i] : 0;
+        if (sp.kind == 2 || px != 0) frame_[static_cast<size_t>(r) * W_ + sp.col] = sh[px];
+        read += p;
+    }
+}
+
+int Renderer::pickDoor(int col, int row) const {
+    for (auto it = spans_.rbegin(); it != spans_.rend(); ++it) {
+        const Span& sp = *it;
+        if (sp.kind == 2 || sp.kind == 4) {
+            if (sp.col == col) return sp.door;
+        } else if (sp.row == row && col >= sp.c0 && col < sp.c1) {
+            return -1;
+        }
+    }
+    return -1;
+}
+
 void Renderer::processCell(const Level& lv, const Animations& anim, const Range& rg, std::vector<Range>& next) {
     const int x = rg.cx, y = rg.cy;
     Corner* c[4] = {&corner(lv, x, y), &corner(lv, x + 1, y), &corner(lv, x + 1, y + 1), &corner(lv, x, y + 1)};
 
+    if (lv.fl(x, y) & 0x80) renderDoor(lv, anim, rg);
     for (int k = 0; k < 4; ++k) {
         Corner& P = *c[k];
         Corner& Q = *c[(k + 1) & 3];
@@ -471,5 +585,8 @@ void Renderer::render(const Level& lv, const Animations& anim, const View& v) {
     }
 
     std::stable_sort(spans_.begin(), spans_.end(), [](const Span& a, const Span& b) { return a.key > b.key; });
-    for (const Span& sp : spans_) drawSpan(sp);
+    for (const Span& sp : spans_) {
+        if (sp.kind == 2 || sp.kind == 4) drawDoorColumn(sp);
+        else drawSpan(sp);
+    }
 }

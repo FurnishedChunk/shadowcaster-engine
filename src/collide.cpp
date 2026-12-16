@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <cstdlib>
 
+#include "door.h"
 #include "level.h"
 
 Box makeBox(int32_t X, int32_t Y, int32_t Z, int w, int d, int h) {
@@ -23,7 +24,8 @@ bool overlap(const Box& a, const Box& b) {
     return true;
 }
 
-void Collision::build(const Level& lv) {
+void Collision::build(const Level& lv, const Doors* doors) {
+    doors_ = doors;
     things_.clear();
     for (auto& c : cells_) c.clear();
     auto add = [&](int x, int y, uint16_t flags, int value) {
@@ -48,10 +50,56 @@ void Collision::build(const Level& lv) {
             if (lv.E[i] != 0) add(x, y, 0xA0, lv.E[i]);
         }
     }
+    if (doors) {
+        const auto& list = doors->list();
+        for (size_t k = 0; k < list.size(); ++k) {
+            const Door& d = list[k];
+            if (!Level::inMap(d.cx, d.cy)) continue;
+            Thing t;
+            t.kind = 1;
+            t.cx = d.cx;
+            t.cy = d.cy;
+            t.ref = static_cast<int>(k);
+            things_.push_back(t);
+            auto& cell = cells_[d.cy * 32 + d.cx];
+            cell.insert(cell.begin(), static_cast<int>(things_.size()) - 1);
+        }
+    }
+}
+
+bool Collision::hasOtherThings(int cx, int cy) const {
+    if (!Level::inMap(cx, cy)) return false;
+    for (int ti : cells_[cy * 32 + cx])
+        if (things_[ti].kind != 1 && things_[ti].kind != 2) return true;
+    return false;
 }
 
 Box Collision::thingBox(const Level& lv, const Thing& t) const {
     Box b;
+    if (t.kind == 1) {
+        if (!doors_ || t.ref < 0) return b;
+        const Door& d = doors_->list()[t.ref];
+        if (d.state & kDoorOpen) {
+            b.x1 = b.y1 = b.z1 = 1;
+            return b;
+        }
+        const int sx = d.cx * 64, sy = d.cy * 64;
+        if (!d.yDir) {
+            b.x0 = sx;
+            b.x1 = sx + 63;
+            b.y0 = sy + 31;
+            b.y1 = sy + 32;
+        } else {
+            b.x0 = sx + 31;
+            b.x1 = sx + 32;
+            b.y0 = sy;
+            b.y1 = sy + 63;
+        }
+        b.z0 = -500;
+        b.z1 = 500;
+        return b;
+    }
+
     if (t.kind != 2 || !(t.flags & 0x80)) return b;
     const int sx = t.cx * 64, sy = t.cy * 64;
     if (t.flags & 0x40) {
