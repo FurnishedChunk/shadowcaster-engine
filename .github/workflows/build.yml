@@ -24,6 +24,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: scengine-windows
+          if-no-files-found: error
           path: |
             build/Release/scengine.exe
-            build/vcpkg_installed/x64-windows/bin/SDL2.dll
+            build/Release/SDL2.dll

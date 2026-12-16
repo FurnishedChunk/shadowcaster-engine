@@ -1,79 +1,74 @@
-# Shadow Caster Engine
+# Shadow Caster Engine (rewrite)
 
-![Preview](Preview.png)
-
-A from-scratch, native Windows engine for playing the DOS game *Shadow Caster*.
+A from-scratch, native Windows engine for the DOS game *Shadow Caster*. This branch is a rewrite, started fresh from a written specification of the game's data formats and behavior.
 
 *Shadow Caster* (1993) is a first-person role-playing game developed by Raven Software and published by Origin Systems. See [Wikipedia: ShadowCaster](https://en.wikipedia.org/wiki/ShadowCaster) for details. This is an unofficial fan project and has no connection to the original developers or publisher.
 
-- **No game data is included.** You need your own copy of the DOS version. Point the engine at its data folder with `--data`.
-- The engine is written from scratch. It does not use code from the original game's executable or from other engines or ports.
-
-## Supported versions
-
-- **DOS CD-ROM version only.** The floppy version and the PC-98 version are not supported.
+- **No game data is included.** You need your own copy of the DOS CD-ROM version. Point the engine at its data folder with `--data`. The folder must contain `SHADOW.LIB`, `CD_CASTR.DAT` and `HD_CASTR.DAT`.
+- The code is written from scratch and does not copy code from the original game or from other engines.
 
 ## Status
 
-Early development. This is **not yet a playable game**: there are no enemies, no combat, and no game progression. The engine can currently:
+Early development, and **not a playable game**. This is a walking and rendering test only.
 
-- load levels, including walls, floors, ceilings, and the sky
-- walk around in first person, with doors, objects, and items
-- show the in-game HUD (3D view, inventory, status) in the two screen layouts
-- show the options screen (F1). "New game" restarts the first level, and "Back" returns to the game
+Working:
+
+- loading levels from `SHADOW.LIB` (all 23 maps)
+- walls, floors, ceilings, sloped surfaces and the sky
+- light levels and animated walls and floors
+- walking, turning and strafing in first person
+- switching between maps, and a noclip mode for looking around
 
 Not implemented yet:
 
-- enemies and combat
-- game scripts, stairs, and level transitions
-- save and load (the "resume" button is greyed out)
-- transformation during normal play (only debug keys are available)
+- doors, objects, items, enemies and combat
+- HUD, menus, scripts, stairs and level transitions
 - sound and music
-- the other options: save, sound, music, quit, and brightness are greyed out
+- save and load
 
-## Download (Windows build)
-
-A ready-to-run Windows build is produced by GitHub Actions:
-
-1. Open the [build workflow](https://github.com/FurnishedChunk/shadowcaster-engine/actions/workflows/build.yml).
-2. Click the latest successful run.
-3. Under **Artifacts**, download `scengine-windows`. It contains `scengine.exe` and `SDL2.dll`.
-
-You need to be signed in to GitHub to download artifacts. The game data is not included, so you still need `--data`.
+Wall collision is a temporary placeholder and does not follow the original game.
 
 ## Requirements
 
 - CMake 3.16 or newer
 - A C++17 compiler
-- SDL2 (development package)
+- SDL2 (installed with vcpkg from `vcpkg.json`)
 
 ## Build
-
-Linux:
-
-```
-cmake -S . -B build
-cmake --build build
-```
 
 Windows (with vcpkg):
 
 ```
-cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=<vcpkg>/scripts/buildsystems/vcpkg.cmake
+cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=<vcpkg>/scripts/buildsystems/vcpkg.cmake -DVCPKG_TARGET_TRIPLET=x64-windows
 cmake --build build --config Release
 ```
+
+A build is also produced by GitHub Actions. Open the latest successful run of the `build` workflow and download the `scengine-windows` artifact. It contains `scengine.exe` and `SDL2.dll`.
 
 ## Run
 
 ```
-./build/scengine --data /path/to/your/SHADOWCD --walk ruinsa
+scengine.exe --data <folder with SHADOW.LIB> [--map ruinsa] [--start x,y[,dir]] [--view WxH] [--scale n]
 ```
 
-- `--data <folder>`: the folder with your DOS game files (required)
-- `--walk <level>`: start walking in the given level, for example `ruinsa`. A path to a `.map` file also works (it has no doors or items)
-- `--map <level or file>`: show the top-down view of a level instead of walking
+- `--data <folder>`: your DOS game folder (required)
+- `--map <name>`: level to load (default `ruinsa`)
+- `--start x,y[,dir]`: start cell and facing, for example `--start 1,6,0`. Needed for maps that have no default arrival cell
+- `--view WxH`: size of the 3D view
+- `--scale n`: window scale
+- `--shot out.ppm`: render one frame to a file and exit
 
-In the game, press F1 to open the options screen.
+## Keys
+
+| Key | Action |
+|---|---|
+| Arrows, numpad 8 / 2 | forward / back |
+| Arrows, numpad 4 / 6 | turn left / right |
+| Numpad 1 / 3 | strafe left / right |
+| Numpad 7 / 9 | forward and turn left / right |
+| N | toggle noclip |
+| `[` / `]` | previous / next map |
+| Esc | quit |
 
 ## License
 
