@@ -8,6 +8,7 @@ class Catalogs;
 class Animations;
 struct Level;
 class Doors;
+class Sprites;
 
 struct View {
     double x = 0, y = 0, z = 0;
@@ -22,6 +23,7 @@ public:
     void setOutdoor(bool outdoor) { outdoor_ = outdoor; }
     void render(const Level& lv, const Animations& anim, const View& v);
     void setDoors(const Doors* doors) { doors_ = doors; }
+    void setSprites(const Sprites* sprites) { sprites_ = sprites; }
 
     bool drawClippedBottomRow = false;
 
@@ -39,6 +41,8 @@ private:
     struct Span {
         uint32_t key;
         int kind = 0;
+        const std::vector<uint8_t>* pic = nullptr;
+        int32_t sprD = 0, sprLat = 0, sprZr = 0;
         int door = -1, col = 0;
         const uint8_t* colData = nullptr;
         size_t colRows = 0;
@@ -61,6 +65,9 @@ private:
     void drawSpan(const Span& sp);
     void renderDoor(const Level& lv, const Animations& anim, const Range& rg);
     void drawDoorColumn(const Span& sp);
+    void collectSprites();
+    void drawSprite(const Span& sp);
+    bool spriteHit(const Span& sp, int col, int row) const;
     const uint8_t* shade(double z) const;
 
     Catalogs* cat_ = nullptr;
@@ -85,4 +92,7 @@ private:
     Corner corners_[33 * 33];
     std::vector<Span> spans_;
     const Doors* doors_ = nullptr;
+    const Sprites* sprites_ = nullptr;
+    std::vector<double> wallDepth_;
+    int32_t cos256f_[256] = {}, sin256f_[256] = {};
 };

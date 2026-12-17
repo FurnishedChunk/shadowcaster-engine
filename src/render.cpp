@@ -9,6 +9,7 @@
 #include "castr.h"
 #include "door.h"
 #include "level.h"
+#include "sprites.h"
 
 namespace {
 constexpr double kPi = 3.14159265358979323846;
@@ -22,6 +23,16 @@ double cos256(int a) { return std::cos((a & 255) * 2.0 * kPi / 256.0); }
 double sin256(int a) { return std::sin((a & 255) * 2.0 * kPi / 256.0); }
 
 int floorInt(double v) { return static_cast<int>(std::floor(v)); }
+
+int32_t fxMul(int32_t a, int32_t b) {
+    return static_cast<int32_t>(static_cast<uint32_t>(static_cast<uint64_t>((static_cast<int64_t>(a) * b) >> 16)));
+}
+
+int32_t fxDiv(int32_t a, int32_t b) {
+    if (b == 0) return 0;
+    return static_cast<int32_t>((static_cast<int64_t>(a) * 65536) / b);
+}
+constexpr double kNoWall = 384.0 + 1.0 / 65536.0;
 
 int roundHalfTrunc(double v) { return static_cast<int>(v + 0.5); }
 }
@@ -42,6 +53,12 @@ bool Renderer::init(Catalogs& cat, int w, int h, std::string* err) {
         colAngle_[i] = roundHalfTrunc(std::atan(static_cast<double>(cx_ - (i + 1)) / cx_) * 4096.0 / kPi);
         colCos_[i] = sin8192(colAngle_[i] + 2048);
         colRatio_[i] = static_cast<double>((i + 1) - cx_) / cx_;
+    }
+    wallDepth_.assign(W_, kNoWall);
+
+    for (int a = 0; a < 256; ++a) {
+        cos256f_[a] = static_cast<int32_t>(std::cos(a * 2.0 * kPi / 256.0) * 65536.0 + 0.5);
+        sin256f_[a] = static_cast<int32_t>(std::sin(a * 2.0 * kPi / 256.0) * 65536.0 + 0.5);
     }
     rowRatio_.resize(H_);
     for (int r = 0; r < H_; ++r) rowRatio_[r] = (cy_ - r + 0.5) / cx_;
@@ -190,6 +207,7 @@ void Renderer::drawWall(const Level& lv, const Animations& anim, int edge, int x
         int bottomRow = (b < cy_) ? cy_ + floorInt(b) : H_ - 1;
         if (bottomRow < 0 || topRow >= H_) continue;
         bottomRow = std::min(bottomRow, H_ - 1);
+        wallDepth_[c] = z;
         const size_t colStart = 130 + static_cast<size_t>(rows) * col;
         for (int r = topRow; r <= bottomRow; ++r) {
             const size_t idx = colStart + static_cast<size_t>(read);
@@ -299,10 +317,123 @@ void Renderer::drawDoorColumn(const Span& sp) {
     }
 }
 
+void Renderer::collectSprites() {
+    if (!sprites_) return;
+    const int a = v_.angle & 255;
+    const int32_t Xc = static_cast<int32_t>(std::lround(v_.x * 65536.0));
+    const int32_t Yc = static_cast<int32_t>(std::lround(v_.y * 65536.0));
+    const int32_t Zc = static_cast<int32_t>(std::lround(v_.z * 65536.0));
+    constexpr int32_t kRange = 384 * 65536;
+    for (int idx : sprites_->used()) {
+        const SpriteFrame& f = sprites_->at(idx);
+        const int32_t dx = f.X - Xc, dy = f.Y - Yc;
+        if (dx < -kRange || dx > kRange || dy < -kRange || dy > kRange) continue;
+        const int32_t lat = fxMul(dx, sin256f_[a]) + fxMul(dy, cos256f_[a]);
+        const int32_t depth = fxMul(dx, cos256f_[a]) - fxMul(dy, sin256f_[a]);
+        if (depth < 65536 || depth > kRange) continue;
+        int pic = f.pic;
+        if (f.dirs != 0) pic += ((a - f.angle + 128) >> 5) & 7;
+        Span sp{};
+        sp.kind = 3;
+        sp.slope = false;
+        sp.row = -1;
+        sp.pic = sprites_->isLoaded(pic) ? cat_->get(pic) : nullptr;
+        sp.sprD = depth & 0x01FFE000;
+        sp.sprLat = lat;
+        sp.sprZr = f.Z - Zc;
+
+        sp.key = (static_cast<uint32_t>(depth >> 13) << 20) | (static_cast<uint32_t>(spans_.size()) & 0x7FF);
+        spans_.push_back(sp);
+    }
+}
+
+void Renderer::drawSprite(const Span& sp) {
+    if (!sp.pic || sp.pic->size() < 4) return;
+    const std::vector<uint8_t>& pic = *sp.pic;
+    const int base = static_cast<int16_t>(pic[0] | (pic[1] << 8));
+    const int numCols = static_cast<int16_t>(pic[2] | (pic[3] << 8));
+    const int32_t D = sp.sprD;
+    const int w2 = cx_;
+    const int32_t s = fxDiv(w2 * 65536, D);
+    const int32_t r = 65536 / w2;
+    const int32_t t = fxMul(D, r);
+    int left = w2 + (fxMul(sp.sprLat - base * 65536, s) >> 16);
+    uint32_t u = 0;
+    if (left < 0) {
+        u = static_cast<uint32_t>(t) * static_cast<uint32_t>(-left);
+        left = 0;
+    }
+    const uint8_t* sh = shade(D >> 16);
+    const double dz = D / 65536.0;
+    for (int x = left; x < W_; ++x) {
+        const uint32_t colIdx = u >> 16;
+        u += static_cast<uint32_t>(t);
+        if (colIdx >= static_cast<uint32_t>(numCols)) break;
+        if (dz > wallDepth_[x]) continue;
+        const size_t offPos = 4 + colIdx * 2;
+        if (offPos + 1 >= pic.size()) break;
+        const size_t off = pic[offPos] | (pic[offPos + 1] << 8);
+        if (off == 0 || off + 2 > pic.size()) continue;
+        const int a = pic[off], b = pic[off + 1];
+        const uint8_t* px = pic.data() + off + 2;
+        const size_t npx = a >= b ? static_cast<size_t>(a - b + 1) : 0;
+        int top = cy_ - (fxMul(sp.sprZr + a * 65536, s) >> 16);
+        int bottom = cy_ - (fxMul(sp.sprZr + b * 65536, s) >> 16);
+        uint32_t v = 0;
+        if (top < 0) {
+            v = static_cast<uint32_t>(t) * static_cast<uint32_t>(-top);
+            top = 0;
+        }
+        const bool clipped = bottom > H_ - 1;
+        if (clipped) bottom = H_ - 1;
+        if (bottom < 0 || top >= H_) continue;
+        if (bottom - top + 1 <= 0) continue;
+
+        const int last = (clipped && drawClippedBottomRow) ? bottom : bottom - 1;
+        for (int row = top; row <= last; ++row) {
+            const size_t i = v >> 16;
+            v += static_cast<uint32_t>(t);
+            if (i >= npx || off + 2 + i >= pic.size()) continue;
+            const uint8_t c = px[i];
+            if (c != 0) frame_[static_cast<size_t>(row) * W_ + x] = sh[c];
+        }
+    }
+}
+
+bool Renderer::spriteHit(const Span& sp, int col, int row) const {
+    if (!sp.pic || sp.pic->size() < 4 || col < 0 || col >= W_) return false;
+    const std::vector<uint8_t>& pic = *sp.pic;
+    const int base = static_cast<int16_t>(pic[0] | (pic[1] << 8));
+    const int numCols = static_cast<int16_t>(pic[2] | (pic[3] << 8));
+    const int32_t D = sp.sprD;
+    const int32_t s = fxDiv(cx_ * 65536, D);
+    const int32_t t = fxMul(D, 65536 / cx_);
+    const int left = cx_ + (fxMul(sp.sprLat - base * 65536, s) >> 16);
+    if (col < left) return false;
+    const uint32_t colIdx = (static_cast<uint32_t>(t) * static_cast<uint32_t>(col - left)) >> 16;
+    if (colIdx >= static_cast<uint32_t>(numCols)) return false;
+    if (D / 65536.0 > wallDepth_[col]) return false;
+    const size_t offPos = 4 + colIdx * 2;
+    if (offPos + 1 >= pic.size()) return false;
+    const size_t off = pic[offPos] | (pic[offPos + 1] << 8);
+    if (off + 2 > pic.size()) return false;
+    const int a = pic[off], b = pic[off + 1];
+    const int top0 = cy_ - (fxMul(sp.sprZr + a * 65536, s) >> 16);
+    int bottom = cy_ - (fxMul(sp.sprZr + b * 65536, s) >> 16);
+    int top = top0 < 0 ? 0 : top0;
+    if (bottom > H_ - 1) bottom = H_ - 1;
+    if (row < top || row > bottom) return false;
+    const uint32_t v = static_cast<uint32_t>(t) * static_cast<uint32_t>(row - top0);
+    const size_t i = off + 2 + (v >> 16);
+    return i < pic.size() && pic[i] != 0;
+}
+
 int Renderer::pickDoor(int col, int row) const {
     for (auto it = spans_.rbegin(); it != spans_.rend(); ++it) {
         const Span& sp = *it;
-        if (sp.kind == 2 || sp.kind == 4) {
+        if (sp.kind == 3) {
+            if (spriteHit(sp, col, row)) return -1;
+        } else if (sp.kind == 2 || sp.kind == 4) {
             if (sp.col == col) return sp.door;
         } else if (sp.row == row && col >= sp.c0 && col < sp.c1) {
             return -1;
@@ -561,6 +692,7 @@ void Renderer::render(const Level& lv, const Animations& anim, const View& v) {
 
     ++frameNo_;
     spans_.clear();
+    std::fill(wallDepth_.begin(), wallDepth_.end(), kNoWall);
     A8192_ = v.angle * 32;
     cosA_ = cos256(v.angle);
     sinA_ = sin256(v.angle);
@@ -584,9 +716,12 @@ void Renderer::render(const Level& lv, const Animations& anim, const View& v) {
         cur.swap(next);
     }
 
+    collectSprites();
+
     std::stable_sort(spans_.begin(), spans_.end(), [](const Span& a, const Span& b) { return a.key > b.key; });
     for (const Span& sp : spans_) {
         if (sp.kind == 2 || sp.kind == 4) drawDoorColumn(sp);
+        else if (sp.kind == 3) drawSprite(sp);
         else drawSpan(sp);
     }
 }

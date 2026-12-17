@@ -5,6 +5,8 @@
 
 #include "door.h"
 #include "level.h"
+#include "objects.h"
+#include "sprites.h"
 
 Box makeBox(int32_t X, int32_t Y, int32_t Z, int w, int d, int h) {
     Box b;
@@ -24,8 +26,9 @@ bool overlap(const Box& a, const Box& b) {
     return true;
 }
 
-void Collision::build(const Level& lv, const Doors* doors) {
+void Collision::build(const Level& lv, const Doors* doors, const Objects* objects) {
     doors_ = doors;
+    objects_ = objects;
     things_.clear();
     for (auto& c : cells_) c.clear();
     auto add = [&](int x, int y, uint16_t flags, int value) {
@@ -65,6 +68,21 @@ void Collision::build(const Level& lv, const Doors* doors) {
             cell.insert(cell.begin(), static_cast<int>(things_.size()) - 1);
         }
     }
+    if (objects) {
+        const auto& list = objects->list();
+        for (size_t k = 0; k < list.size(); ++k) {
+            const Object& o = list[k];
+            if (!Level::inMap(o.cx, o.cy)) continue;
+            Thing t;
+            t.kind = 3;
+            t.cx = o.cx;
+            t.cy = o.cy;
+            t.ref = static_cast<int>(k);
+            things_.push_back(t);
+            auto& cell = cells_[o.cy * 32 + o.cx];
+            cell.insert(cell.begin(), static_cast<int>(things_.size()) - 1);
+        }
+    }
 }
 
 bool Collision::hasOtherThings(int cx, int cy) const {
@@ -98,6 +116,13 @@ Box Collision::thingBox(const Level& lv, const Thing& t) const {
         b.z0 = -500;
         b.z1 = 500;
         return b;
+    }
+    if (t.kind == 3) {
+        if (!objects_ || t.ref < 0) return b;
+        const Object& o = objects_->list()[t.ref];
+        if (!(o.flags & 0x10)) return b;
+        const SpriteFrame& f = objects_->sprites()->at(o.sprite);
+        return makeBox(f.X, f.Y, f.Z, o.w, o.d, o.h);
     }
 
     if (t.kind != 2 || !(t.flags & 0x80)) return b;

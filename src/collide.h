@@ -6,6 +6,7 @@
 
 struct Level;
 class Doors;
+class Objects;
 
 struct Box {
     int x0 = 0, x1 = 0, y0 = 0, y1 = 0, z0 = 0, z1 = 0;
@@ -27,7 +28,7 @@ class Collision {
 public:
     static constexpr int kMaxWalls = 1000;
 
-    void build(const Level& lv, const Doors* doors);
+    void build(const Level& lv, const Doors* doors, const Objects* objects);
 
     bool hasOtherThings(int cx, int cy) const;
 
@@ -37,6 +38,7 @@ private:
     Box thingBox(const Level& lv, const Thing& t) const;
 
     const Doors* doors_ = nullptr;
+    const Objects* objects_ = nullptr;
     std::vector<Thing> things_;
 
     std::array<std::vector<int>, 1024> cells_{};

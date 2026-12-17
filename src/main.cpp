@@ -23,6 +23,8 @@
 #include "collide.h"
 #include "debug_menu.h"
 #include "door.h"
+#include "objects.h"
+#include "sprites.h"
 #include "events.h"
 #include "floor_events.h"
 #include "render.h"
@@ -167,8 +169,11 @@ int main(int argc, char** argv) {
     EventTable events;
     Collision collision;
     Doors doors;
+    Sprites sprites;
+    Objects objects;
     player.col = &collision;
     renderer.setDoors(&doors);
+    renderer.setSprites(&sprites);
     FloorEvents floorEvents;
     floorEvents.player = &player;
     floorEvents.level = &level;
@@ -189,7 +194,11 @@ int main(int argc, char** argv) {
             showError(err);
             return false;
         }
-        collision.build(level, &doors);
+
+        sprites.clear();
+        objects.load(lib, cat, m.name, level, sprites, &err);
+
+        collision.build(level, &doors, &objects);
 
         level.setFloorVars(cat, renderer.startflats);
         renderer.setLightType(m.light);
