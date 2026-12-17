@@ -23,6 +23,8 @@
 #include "collide.h"
 #include "debug_menu.h"
 #include "door.h"
+#include "game_random.h"
+#include "hud.h"
 #include "objects.h"
 #include "sprites.h"
 #include "events.h"
@@ -161,6 +163,13 @@ int main(int argc, char** argv) {
         showError(err);
         return 1;
     }
+
+    const bool useHud = renderer.width() == 208 && renderer.height() == 140;
+    Hud hud;
+    if (useHud && !hud.init(cat, &err)) {
+        showError(err);
+        return 1;
+    }
     Animations anim;
     anim.init(cat, renderer.startwalls, renderer.endwalls, renderer.startflats, renderer.endflats);
 
@@ -188,6 +197,7 @@ int main(int argc, char** argv) {
             return false;
         }
         events.clearAll();
+        hud.eventsCleared();
         level = next;
 
         if (!doors.load(lib, cat, m.name, renderer.startwalls, level, &err)) {
@@ -250,16 +260,22 @@ int main(int argc, char** argv) {
         return 1;
     }
     const int W = renderer.width(), H = renderer.height();
+    const int SW = useHud ? Hud::kW : W, SH = useHud ? Hud::kH : H;
+    GameRandom rng;
+    if (useHud) {
+        hud.resetFace(rng);
+        hud.openPage1();
+    }
 
     SDL_Window* win = SDL_CreateWindow("Shadow Caster Engine (dev)", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-                                       W * opt.scale, static_cast<int>(H * opt.scale * 1.2), SDL_WINDOW_RESIZABLE);
+                                       SW * opt.scale, static_cast<int>(SH * opt.scale * 1.2), SDL_WINDOW_RESIZABLE);
     SDL_Renderer* sdl = win ? SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC) : nullptr;
-    SDL_Texture* tex = sdl ? SDL_CreateTexture(sdl, SDL_PIXELFORMAT_RGB24, SDL_TEXTUREACCESS_STREAMING, W, H) : nullptr;
+    SDL_Texture* tex = sdl ? SDL_CreateTexture(sdl, SDL_PIXELFORMAT_RGB24, SDL_TEXTUREACCESS_STREAMING, SW, SH) : nullptr;
     if (!tex) {
         showError(std::string("SDL error: ") + SDL_GetError());
         return 1;
     }
-    std::vector<uint8_t> rgb(static_cast<size_t>(W) * H * 3);
+    std::vector<uint8_t> rgb(static_cast<size_t>(SW) * SH * 3);
 
     const double tickMs = 1000.0 / 70.0;
     double acc = 0;
@@ -276,14 +292,19 @@ int main(int argc, char** argv) {
     auto rightClick = [&](int wx, int wy) {
         int ww = 1, wh = 1;
         SDL_GetWindowSize(win, &ww, &wh);
-        const int col = wx * W / std::max(1, ww);
-        const int row = wy * H / std::max(1, wh);
+
+        const int col = wx * SW / std::max(1, ww) - (useHud ? hud.viewX() : 0);
+        const int row = wy * SH / std::max(1, wh) - (useHud ? hud.viewY() : 0);
         if (col <= 0 || col >= W || row <= 0 || row >= H) return;
         const int d = renderer.pickDoor(col, row);
         if (d < 0) return;
         const char* msg = nullptr;
         if (!doors.use(d, player, collision, events, &msg)) doors.use(d, player, collision, events, &msg);
-        if (msg) player.message = msg;
+        if (msg) {
+
+            if (useHud) hud.message(msg, 1, events);
+            else player.message = msg;
+        }
     };
     while (running) {
         SDL_Event ev;
@@ -331,6 +352,12 @@ int main(int argc, char** argv) {
         if (acc > 250) acc = 250;
         while (acc >= tickMs) {
             player.tick(level);
+            if (player.message && useHud) {
+
+                hud.message(player.message, 1, events);
+                player.message = nullptr;
+            }
+            if (useHud) hud.faceTick(0, rng);
             anim.tick();
             events.run(&floorEvents);
             acc -= tickMs;
@@ -354,10 +381,19 @@ int main(int argc, char** argv) {
         renderer.render(level, anim, view);
 
         const uint8_t* pal = renderer.palette();
-        const auto& px = renderer.pixels();
+        if (useHud) {
+            HudPlayer hp;
+            hp.angle8 = (player.angle >> 8) & 255;
+            hp.eyeZ = player.z + player.shakeZ + (player.eye << 16);
+            const int ci = ((player.x >> 22) + (player.y >> 22) * 32) & 1023;
+            hp.cellB = level.B[ci];
+            hp.cellD = level.D[ci];
+            hud.frame(hp, renderer.pixels(), W, H);
+        }
+        const auto& px = useHud ? hud.screen() : renderer.pixels();
         for (size_t i = 0; i < px.size(); ++i) std::memcpy(&rgb[i * 3], pal + px[i] * 3, 3);
-        menu.draw(rgb, W, H);
-        SDL_UpdateTexture(tex, nullptr, rgb.data(), W * 3);
+        menu.draw(rgb, SW, SH);
+        SDL_UpdateTexture(tex, nullptr, rgb.data(), SW * 3);
         SDL_RenderClear(sdl);
         SDL_RenderCopy(sdl, tex, nullptr, nullptr);
         SDL_RenderPresent(sdl);
