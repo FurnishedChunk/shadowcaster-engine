@@ -27,7 +27,7 @@ public:
 
     bool init(Catalogs& cat, std::string* err);
 
-    void openPage1();
+    void start();
 
     void frame(const HudPlayer& p, const std::vector<uint8_t>& view3d, int w, int h);
 
@@ -37,39 +37,81 @@ public:
 
     void message(const std::string& text, int mode, EventTable& events);
 
+    bool click(int x, int y, int button, int& selectedHand, EventTable& events);
+
+    void toggleForm();
+
+    void selectHand(int value, int& selectedHand);
+
     void eventsCleared() { timedEvent_ = nullptr; }
     const std::vector<uint8_t>& screen() const { return back_; }
-    int viewX() const { return 8; }
-    int viewY() const { return 16; }
+
+    int renderW() const { return renderW_; }
+    int renderH() const { return renderH_; }
+    int viewX() const { return vl_ & ~3; }
+    int viewY() const { return vt_; }
 
 private:
     struct Pic {
         int w = 0, h = 0, xo = 0, yo = 0;
         const uint8_t* px = nullptr;
     };
+
+    enum Act { kNone, kViewSize, kHand, kFaceToggle, kUse3D, kBar };
+    struct Button {
+        int x0, y0, x1, y1;
+        int num;
+        int left, right;
+    };
+    struct Group {
+        bool enabled = false, dirty = false;
+        int x0 = 0, y0 = 0, x1 = -1, y1 = -1;
+        std::vector<Button> b;
+    };
+
     Pic pic(int num) const;
     void drawPic(int num, int x, int y, bool transparent);
     void drawPart(int num, int sx, int sy, int w, int h, int x, int y);
     void fill(int x0, int y0, int x1, int y1, uint8_t c);
     void frameRect(int x0, int y0, int x1, int y1, uint8_t c);
+    void drawBorder(int x0, int y0, int x1, int y1);
     void putPx(int x, int y, uint8_t c);
 
     int textWidth(const std::string& s) const;
     void drawText(const std::string& s);
     void drawTextPass(const std::string& s, int x, int y, bool shadow);
 
+    void setupGroups();
+    void openPage(int page);
+    void setView(int w, int h);
+    void changeViewSize(int dir);
+    void faceToggle();
+    void markHandGroups();
+    void putMessage(const std::string& text, int mode);
     void drawGroup(int g, const HudPlayer& p);
     void drawBars(const HudPlayer& p);
-    void drawCompass(int angle8);
+    void drawMegaBars(int power, int health, const HudPlayer& p);
+    void drawCompassAt(int angle8, int x, int y);
     void drawGem(const HudPlayer& p);
     void drawFaceNumber(const HudPlayer& p);
+    void drawMegaHands(const HudPlayer& p, int g);
 
     Catalogs* cat_ = nullptr;
     std::vector<uint8_t> back_ = std::vector<uint8_t>(kW * kH, 0);
-    bool enabled_[14] = {}, dirty_[14] = {};
+    Group groups_[14];
+    int page_ = 1;
+    int step_ = 7;
+    int panel_ = 2;
+    int savedPanel_ = 2;
+    bool msgShrunk_ = false;
+
+    int vl_ = 8, vt_ = 16, vr_ = 216, vb_ = 156;
+    int renderW_ = 208, renderH_ = 140;
 
     int top_ = -1, compass_ = -1, manabar_ = -1, hpbar_ = -1, blankbar_ = -1, leftb_ = -1, rightb_ = -1;
     int inven_ = -1, bbar_ = -1, comm_ = -1, backdrop_ = -1, gem_ = -1, morphA_ = -1, morphB_ = -1, morphC_ = -1;
+    int megaaltbar_ = -1, megcomm_ = -1, megamorph_ = -1, megainven_ = -1;
+    int redmegabar_ = -1, bluemegabar_ = -1, blankmegabar_ = -1;
     int handIcons_[14] = {};
     int faces_[7][4] = {};
     int techs_[7][2] = {};
@@ -77,6 +119,8 @@ private:
 
     int shownPower_ = -1, shownHealth_ = -1;
     int lastAngle_ = -1;
+
+    HudPlayer last_;
 
     int tx_ = 0, ty_ = 0, shadowType_ = 0;
     uint8_t shadowColor_ = 0;

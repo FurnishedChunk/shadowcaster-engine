@@ -17,6 +17,12 @@ int32_t rd32(const uint8_t* p) {
 const int kGemBefore[] = {89, 101, 113, 125, 137, 149, 161, 173};
 const int kGemForm1[] = {13, 25, 37, 49, 61, 73, 85, 97, 108, 119, 130};
 const int kGemForm2[] = {29, 41, 53, 65, 77, 89, 101, 113, 125, 137, 149, 161, 173};
+
+const int kViewSizes[9][2] = {{96, 65},   {112, 76},  {128, 86},  {144, 97}, {160, 108},
+                              {176, 119}, {192, 130}, {208, 140}, {248, 200}};
+
+const uint8_t kBorderColors[30] = {63, 62, 61, 61, 60, 61, 61, 61, 62, 62, 61, 62, 61, 62, 63,
+                                   62, 62, 63, 62, 61, 60, 61, 62, 61, 62, 62, 61, 62, 61, 62};
 }
 
 bool Hud::init(Catalogs& cat, std::string* err) {
@@ -47,6 +53,14 @@ bool Hud::init(Catalogs& cat, std::string* err) {
     morphC_ = need("morphC");
     font_ = need("fontdisk");
 
+    megaaltbar_ = need("megaaltbar");
+    megcomm_ = need("megcomm");
+    megamorph_ = need("megamorph");
+    megainven_ = need("megainven");
+    redmegabar_ = need("redmegabar");
+    bluemegabar_ = need("bluemegabar");
+    blankmegabar_ = need("blankmegabar");
+
     const int sh = need("starthandicons"), eh = need("endhandicons");
     for (int i = 0; i < 14; ++i) handIcons_[i] = (sh >= 0 && sh + 1 + i < eh) ? sh + 1 + i : -1;
 
@@ -61,6 +75,7 @@ bool Hud::init(Catalogs& cat, std::string* err) {
                                           {"S1", "S2"}, {"D1", "D2"}, {"G1", "G2"}};
     for (int f = 0; f < 7; ++f)
         for (int i = 0; i < 2; ++i) techs_[f][i] = need(techNames[f][i]);
+    setupGroups();
     return ok;
 }
 
@@ -174,11 +189,208 @@ void Hud::drawText(const std::string& s) {
     tx_ += textWidth(s);
 }
 
-void Hud::openPage1() {
+void Hud::setupGroups() {
+    auto btn = [](int x0, int y0, int x1, int y1, int num, int l, int r) { return Button{x0, y0, x1, y1, num, l, r}; };
 
-    for (int g : {1, 0, 2, 3, 4}) enabled_[g] = dirty_[g] = true;
+    Group& g0 = groups_[0];
+    g0.b = {btn(0, 0, -1, -1, 0, kNone, kUse3D), btn(0, 16, 8, 156, 0, kNone, kNone),
+            btn(216, 16, 224, 156, 0, kNone, kNone)};
 
-    drawPic(backdrop_, 8, 16, false);
+    Group& g1 = groups_[1];
+    g1.x0 = 0, g1.y0 = 0, g1.x1 = 223, g1.y1 = 14;
+    g1.b = {btn(0, 0, 7, 14, -1, kNone, kNone),        btn(217, 0, 224, 14, -1, kNone, kNone),
+            btn(100, 3, 123, 11, 0, kNone, kNone),     btn(17, 5, 74, 9, -1, kBar, kBar),
+            btn(149, 5, 206, 9, -2, kBar, kBar),       btn(17, 5, 74, 11, -1, kBar, kBar),
+            btn(149, 5, 206, 11, -2, kBar, kBar)};
+
+    Group& g2 = groups_[2];
+    g2.x0 = 224, g2.y0 = 0, g2.x1 = 319, g2.y1 = 199;
+    g2.b = {btn(225, 0, 239, 14, -1, kViewSize, kViewSize), btn(304, 0, 314, 14, 1, kViewSize, kViewSize),
+            btn(248, 1, 295, 48, 0, kNone, kNone)};
+
+    Group& g3 = groups_[3];
+    g3.x0 = 0, g3.y0 = 156, g3.x1 = 223, g3.y1 = 188;
+    g3.b = {btn(17, 163, 38, 183, 0, kNone, kNone),   btn(49, 163, 70, 183, 0, kNone, kNone),
+            btn(85, 163, 106, 183, 1, kHand, kNone),  btn(117, 163, 138, 183, 2, kHand, kNone),
+            btn(153, 163, 174, 183, 3, kHand, kHand), btn(185, 163, 206, 183, 4, kHand, kHand)};
+
+    groups_[4].x0 = 0, groups_[4].y0 = 189, groups_[4].x1 = 225, groups_[4].y1 = 199;
+    groups_[4].b = {btn(0, 189, 225, 199, 0, kNone, kNone)};
+    groups_[5].x0 = 0, groups_[5].y0 = 189, groups_[5].x1 = 248, groups_[5].y1 = 199;
+    groups_[5].b = {btn(0, 189, 248, 199, 0, kNone, kNone)};
+
+    Group& g10 = groups_[10];
+    g10.x0 = 257, g10.y0 = 0, g10.x1 = 319, g10.y1 = 199;
+    g10.b = {btn(260, 5, 262, 44, -1, kBar, kBar),         btn(315, 5, 317, 44, -2, kBar, kBar),
+             btn(265, 1, 312, 48, 0, kFaceToggle, kNone), btn(260, 53, 283, 61, 0, kNone, kNone),
+             btn(291, 53, 315, 61, 0, kNone, kNone),      btn(263, 65, 284, 85, 1, kHand, kNone),
+             btn(291, 65, 312, 85, 2, kHand, kNone),      btn(263, 90, 284, 110, 3, kHand, kHand),
+             btn(291, 90, 312, 110, 4, kHand, kHand),     btn(263, 115, 284, 135, 0, kNone, kNone),
+             btn(291, 115, 312, 135, 0, kNone, kNone),    btn(258, 139, 286, 157, 1, kNone, kNone),
+             btn(289, 139, 317, 157, 2, kNone, kNone),    btn(258, 159, 286, 177, 3, kNone, kNone),
+             btn(289, 159, 317, 177, 4, kNone, kNone),    btn(258, 179, 286, 197, 5, kNone, kNone),
+             btn(289, 179, 317, 197, 6, kNone, kNone)};
+
+    Group& g11 = groups_[11];
+    g11.x0 = 257, g11.y0 = 0, g11.x1 = 319, g11.y1 = 199;
+    g11.b = {btn(260, 5, 262, 44, -1, kBar, kBar),         btn(315, 5, 317, 44, -2, kBar, kBar),
+             btn(265, 1, 312, 48, 0, kFaceToggle, kNone), btn(260, 53, 284, 61, 0, kNone, kNone),
+             btn(291, 53, 315, 61, 0, kNone, kNone),      btn(263, 65, 284, 85, 1, kHand, kNone),
+             btn(291, 65, 312, 85, 2, kHand, kNone)};
+
+    Group& g13 = groups_[13];
+    g13.x0 = 248, g13.y0 = 0, g13.x1 = 257, g13.y1 = 199;
+    g13.b = {btn(248, 0, 256, 14, -1, kViewSize, kViewSize), btn(250, 16, 256, 30, -1, kNone, kNone),
+             btn(248, 0, 256, 199, 1, kNone, kNone)};
+}
+
+void Hud::openPage(int page) {
+    for (Group& g : groups_) g.enabled = g.dirty = false;
+    page_ = page;
+    if (page == 1) {
+        for (int g : {1, 0, 2, 3, 4}) groups_[g].enabled = groups_[g].dirty = true;
+    } else {
+        for (int g : {panel_ == 1 ? 11 : 10, 5, 0, 13}) groups_[g].enabled = groups_[g].dirty = true;
+    }
+}
+
+void Hud::start() {
+    step_ = 7;
+    setView(kViewSizes[7][0], kViewSizes[7][1]);
+    openPage(1);
+}
+
+void Hud::setView(int w, int h) {
+    renderW_ = w;
+    renderH_ = std::min(h, 200);
+    Group& g0 = groups_[0];
+    if (w < 210) {
+        vl_ = (209 - w) / 2 + 8;
+        vt_ = (140 - h) / 2 + 16;
+        vr_ = vl_ + w;
+        vb_ = vt_ + h;
+        drawPic(backdrop_, 8, 16, false);
+        if (w < 208) drawBorder(vl_, vt_, vr_ - 1, vb_ - 1);
+        g0.y0 = vt_, g0.x1 = 226, g0.y1 = 156;
+        g0.b[1].y0 = 16, g0.b[1].x1 = 8, g0.b[1].y1 = 156;
+        g0.b[2] = Button{216, 16, 224, 156, 0, kNone, kNone};
+    } else {
+        vl_ = 0, vt_ = 0, vr_ = 247, vb_ = std::min(h, 199);
+        g0.y0 = 0, g0.x1 = 247, g0.y1 = vb_;
+        g0.b[1].y0 = 0, g0.b[1].x1 = 35, g0.b[1].y1 = 199;
+        g0.b[2] = Button{247, 0, 319, 199, 0, kNone, kNone};
+    }
+    g0.b[0].x0 = vl_, g0.b[0].y0 = vt_, g0.b[0].x1 = vr_, g0.b[0].y1 = vb_;
+}
+
+void Hud::drawBorder(int x0, int y0, int x1, int y1) {
+    frameRect(x0 - 1, y0 - 1, x1 + 1, y1 + 1, 0);
+    frameRect(x0 - 3, y0 - 3, x1 + 3, y1 + 3, 0);
+    const int a = x0 - 2, b = y0 - 2, c = x1 + 2, d = y1 + 2;
+    int k = 0;
+    auto put = [&](int x, int y) {
+        putPx(x, y, kBorderColors[k]);
+        k = (k + 1) % 30;
+    };
+    for (int x = a; x < c; ++x) put(x, b);
+    for (int y = b; y < d; ++y) put(c, y);
+    for (int x = c; x > a; --x) put(x, d);
+    for (int y = d; y > b; --y) put(a, y);
+}
+
+void Hud::toggleForm() {
+    if (page_ == 1) {
+        setView(kViewSizes[8][0], kViewSizes[8][1]);
+        savedPanel_ = panel_;
+        openPage(2);
+        step_ = 8;
+    } else {
+        step_ = 7;
+        setView(kViewSizes[7][0], kViewSizes[7][1]);
+        panel_ = savedPanel_;
+        openPage(1);
+    }
+    if (groups_[0].enabled) groups_[0].dirty = true;
+}
+
+void Hud::changeViewSize(int dir) {
+    if (dir == 1) {
+        if (step_ == 8) return toggleForm();
+        if (step_ >= 1) --step_;
+    } else if (dir == 2) {
+        if (step_ == 7) return toggleForm();
+        if (step_ < 7) ++step_;
+    }
+    setView(kViewSizes[step_][0], kViewSizes[step_][1]);
+}
+
+void Hud::markHandGroups() {
+    auto mark = [&](int g) {
+        if (groups_[g].enabled) groups_[g].dirty = true;
+    };
+    if (page_ == 1) {
+        mark(3);
+        mark(2);
+    } else {
+        mark(13);
+        mark(panel_ == 1 ? 11 : 10);
+    }
+}
+
+void Hud::selectHand(int value, int& selectedHand) {
+    selectedHand = selectedHand == value ? 0 : value;
+    markHandGroups();
+}
+
+void Hud::faceToggle() {
+    if (timedShown_) putMessage("", 2);
+    panel_ = panel_ == 1 ? 2 : 1;
+    openPage(2);
+    groups_[13].dirty = true;
+    groups_[panel_ == 1 ? 11 : 10].dirty = true;
+}
+
+bool Hud::click(int x, int y, int button, int& selectedHand, EventTable& events) {
+    auto in = [&](int x0, int y0, int x1, int y1) { return x >= x0 && x <= x1 && y >= y0 && y <= y1; };
+    for (Group& g : groups_) {
+        if (!g.enabled || !in(g.x0, g.y0, g.x1, g.y1)) continue;
+
+        for (const Button& b : g.b) {
+            if (!in(b.x0, b.y0, b.x1, b.y1)) continue;
+            const int act = button == 1 ? b.left : b.right;
+            switch (act) {
+                case kViewSize:
+                    if (b.num == -1) changeViewSize(1);
+                    else if (b.num == 1) changeViewSize(2);
+                    break;
+                case kHand:
+                    selectHand(b.num, selectedHand);
+                    break;
+                case kFaceToggle:
+                    faceToggle();
+                    break;
+                case kUse3D:
+                    return true;
+                case kBar: {
+                    char buf[64];
+                    if (b.num == -1)
+                        std::snprintf(buf, sizeof buf, "Remaining power: %d of %d points.", last_.power, last_.maxPower);
+                    else if (b.num == -2)
+                        std::snprintf(buf, sizeof buf, "Remaining health: %d of %d points.", last_.health,
+                                      last_.maxHealth);
+                    else
+                        break;
+                    message(buf, 1, events);
+                    break;
+                }
+                default:
+                    break;
+            }
+            return false;
+        }
+        return false;
+    }
+    return false;
 }
 
 void Hud::drawBars(const HudPlayer& p) {
@@ -193,50 +405,95 @@ void Hud::drawBars(const HudPlayer& p) {
     bar(149, 5, 206, shownHealth_, p.maxHealth, hpbar_);
 }
 
-void Hud::drawCompass(int angle8) {
+void Hud::drawMegaBars(int power, int health, const HudPlayer& p) {
+    auto bar = [&](int x0, int y0, int y1, int cur, int max, int full) {
+        const int height = y1 - y0 + 1;
+        const int len = max > 0 ? height * cur / max : 0;
+        drawPic(blankmegabar_, x0, y0, false);
+        if (len >= 1) drawPart(full, 0, height - len, 3, len, x0, y1 - len + 1);
+    };
+    bar(260, 5, 44, power, p.maxPower, bluemegabar_);
+    bar(315, 5, 44, health, p.maxHealth, redmegabar_);
+}
 
-    drawPart(compass_, 127 - (angle8 & 255) / 2, 0, 24, 9, 100, 3);
+void Hud::drawCompassAt(int angle8, int x, int y) {
+
+    drawPart(compass_, 127 - (angle8 & 255) / 2, 0, 24, 9, x, y);
 }
 
 void Hud::drawGem(const HudPlayer& p) {
 
-    drawGroup(0, p);
-    const int step = (p.cellD - p.cellB) / 11;
-    if (step == 0) return;
-    const int n = ((p.eyeZ >> 16) - p.cellB) / step;
-    const int idx = 10 - n;
-    int y;
-    if (idx >= 0 && idx <= 10) y = kGemForm1[idx];
-    else if (idx > 10 && idx - 11 < 13) y = kGemForm2[idx - 11];
-    else if (idx < 0 && -idx <= 8) y = kGemBefore[8 + idx];
-    else y = 130;
-    if (y > 130) y = 130;
-    drawPic(gem_, 1, y, false);
-    drawPic(gem_, 218, y, false);
+    if (page_ == 1) {
+        drawGroup(0, p);
+        const int step = (p.cellD - p.cellB) / 11;
+        if (step == 0) return;
+        const int n = ((p.eyeZ >> 16) - p.cellB) / step;
+        const int idx = 10 - n;
+        int y;
+        if (idx >= 0 && idx <= 10) y = kGemForm1[idx];
+        else if (idx > 10 && idx - 11 < 13) y = kGemForm2[idx - 11];
+        else if (idx < 0 && -idx <= 8) y = kGemBefore[8 + idx];
+        else y = 130;
+        if (y > 130) y = 130;
+        drawPic(gem_, 1, y, false);
+        drawPic(gem_, 218, y, false);
+    } else if (page_ == 2) {
+        drawGroup(13, p);
+        const int step = (p.cellD - p.cellB) / 13;
+        if (step == 0) return;
+        const int n = ((p.eyeZ >> 16) - p.cellB) / step;
+        const int idx = 12 - n;
+        int y;
+        if (idx >= 0 && idx <= 12) y = kGemForm2[idx];
+        else if (idx < 0 && idx >= -11) y = kGemForm1[11 + idx];
+        else y = 0;
+        if (y > 173) y = 173;
+        drawPic(gem_, 251, y, false);
+    }
 }
 
 void Hud::drawFaceNumber(const HudPlayer& p) {
+
+    int x, y;
+    if (page_ == 1) x = 249, y = 58;
+    else if (page_ == 2 && panel_ == 1) x = 264, y = 189;
+    else return;
     char buf[16];
     std::snprintf(buf, sizeof buf, "%d", p.value20);
     shadowType_ = 5;
     shadowColor_ = 0;
-    tx_ = 249 - textWidth(buf);
-    ty_ = 58;
+    tx_ = x - textWidth(buf);
+    ty_ = y;
     drawText("          ");
     drawText(buf);
     shadowType_ = 0;
 }
 
+void Hud::drawMegaHands(const HudPlayer& p, int g) {
+    for (int i = 0; i < 2; ++i) {
+        const Button& b = groups_[g].b[5 + i];
+        fill(b.x0, b.y0, b.x1, b.y1, 1);
+
+        const int idx = p.form * 2 + i;
+        if (idx >= 0 && idx < 14) drawPic(handIcons_[idx], b.x0, b.y0, true);
+    }
+}
+
 void Hud::drawGroup(int g, const HudPlayer& p) {
+    auto frameButton = [&](const Button& b) { frameRect(b.x0 - 1, b.y0 - 1, b.x1 + 1, b.y1 + 1, 15); };
     switch (g) {
         case 0:
-            drawPic(leftb_, 0, 16, false);
-            drawPic(rightb_, 216, 16, false);
+            if (vt_ > 0) {
+                drawPic(leftb_, 0, 16, false);
+                drawPic(rightb_, 216, 16, false);
+            }
             break;
         case 1:
             drawPic(top_, 0, 0, false);
-            drawCompass(p.angle8);
-            drawBars(p);
+            if (page_ == 1) {
+                drawCompassAt(p.angle8, 100, 3);
+                drawBars(p);
+            }
             drawGem(p);
             break;
         case 2: {
@@ -256,6 +513,7 @@ void Hud::drawGroup(int g, const HudPlayer& p) {
             break;
         }
         case 3: {
+            if (page_ != 1) break;
             drawPic(bbar_, 0, 156, false);
             static const int hx[2] = {85, 117};
             for (int i = 0; i < 2; ++i) {
@@ -275,6 +533,53 @@ void Hud::drawGroup(int g, const HudPlayer& p) {
         case 4:
             drawPic(comm_, 0, 189, false);
             break;
+        case 5:
+            drawPic(megcomm_, 0, 189, false);
+            break;
+        case 10: {
+            const Group& G = groups_[10];
+            drawGroup(13, p);
+            drawPic(megamorph_, 257, 0, false);
+            if (p.form >= 0 && p.form < 7) drawPic(faces_[p.form][faceState_ & 3], 265, 1, false);
+            drawMegaBars(shownPower_, shownHealth_, p);
+            drawCompassAt(p.angle8, 260, 53);
+            drawMegaHands(p, 10);
+            for (int i = 0; i < 2; ++i) {
+                const Button& b = G.b[7 + i];
+
+                if (p.form >= 0 && p.form < 7) drawPic(techs_[p.form][i], b.x0, b.y0, false);
+                if (p.selectedHand == i + 3) frameButton(b);
+            }
+            if (p.selectedHand >= 1 && p.selectedHand <= 4) frameButton(G.b[4 + p.selectedHand]);
+
+            auto at = [&](int i, int pict) { drawPic(pict, G.b[11 + i].x0, G.b[11 + i].y0, false); };
+            if (p.form == 0) {
+                for (int n = 1; n <= 6; ++n)
+                    if (p.canMorph[n]) at(n - 1, morphA_ + (n - 1));
+            } else if (p.form == 2 || p.form == 3) {
+                const int base = p.form == 2 ? morphB_ : morphC_;
+                for (int i = 0; i < 6; ++i) at(i, base + i);
+            } else {
+                at(0, morphC_);
+            }
+            break;
+        }
+        case 11: {
+            const Group& G = groups_[11];
+            drawGroup(13, p);
+            drawPic(megainven_, 257, 0, false);
+            if (p.form >= 0 && p.form < 7) drawPic(faces_[p.form][faceState_ & 3], 265, 1, false);
+            drawMegaBars(p.power, p.health, p);
+            drawCompassAt(p.angle8, 260, 53);
+            drawMegaHands(p, 11);
+            if (p.selectedHand == 1 || p.selectedHand == 2) frameButton(G.b[4 + p.selectedHand]);
+
+            drawFaceNumber(p);
+            break;
+        }
+        case 13:
+            drawPic(megaaltbar_, 248, 0, false);
+            break;
         default:
             break;
     }
@@ -285,30 +590,38 @@ void Hud::frame(const HudPlayer& p, const std::vector<uint8_t>& view3d, int w, i
         shownPower_ = p.power;
         shownHealth_ = p.health;
     }
+    last_ = p;
 
     drawFaceNumber(p);
 
+    auto drawAnyBars = [&]() {
+        if (page_ == 1) drawBars(p);
+        else drawMegaBars(shownPower_, shownHealth_, p);
+    };
     while (shownPower_ != p.power) {
         shownPower_ += shownPower_ < p.power ? 1 : -1;
-        drawBars(p);
+        drawAnyBars();
     }
     while (shownHealth_ != p.health) {
         shownHealth_ += shownHealth_ < p.health ? 1 : -1;
-        drawBars(p);
+        drawAnyBars();
     }
-    if (p.angle8 != lastAngle_) drawCompass(p.angle8);
+    if (p.angle8 != lastAngle_) {
+        if (page_ == 1) drawCompassAt(p.angle8, 100, 3);
+        else if (page_ == 2) drawCompassAt(p.angle8, 260, 53);
+    }
     lastAngle_ = p.angle8;
     drawGem(p);
 
-    const int x0 = viewX() & ~3, y0 = viewY();
+    const int x0 = viewX(), y0 = viewY();
     for (int r = 0; r < h && y0 + r < kH; ++r)
         std::copy(view3d.begin() + static_cast<size_t>(r) * w, view3d.begin() + static_cast<size_t>(r + 1) * w,
                   back_.begin() + (y0 + r) * kW + x0);
 
     for (int g = 0; g <= 12; ++g)
-        if (enabled_[g] && dirty_[g]) {
+        if (groups_[g].enabled && groups_[g].dirty) {
             drawGroup(g, p);
-            dirty_[g] = false;
+            groups_[g].dirty = false;
         }
 }
 
@@ -357,13 +670,16 @@ void Hud::handleFace(int form, GameRandom& rng) {
         faceSeq_ = nullptr;
     }
 
-    if (enabled_[2] && form >= 0 && form < 7) drawPic(faces_[form][faceState_], 248, 1, false);
+    if (form >= 0 && form < 7) {
+        if (groups_[2].enabled && page_ == 1) drawPic(faces_[form][faceState_], 248, 1, false);
+        else drawPic(faces_[form][faceState_], 265, 1, false);
+    }
 }
 
 void Hud::timedTick(Event& e, void* ) {
     Hud* h = static_cast<Hud*>(e.owner);
     if (e.count > 209) {
-        h->drawPic(h->comm_, 0, 189, false);
+        h->putMessage(" ", 2);
         h->timedShown_ = false;
         h->timedEvent_ = nullptr;
         h->events_->release(&e);
@@ -372,25 +688,50 @@ void Hud::timedTick(Event& e, void* ) {
     ++e.count;
 }
 
-void Hud::message(const std::string& text, int mode, EventTable& events) {
-    drawPic(comm_, 0, 189, false);
+void Hud::putMessage(const std::string& text, int mode) {
+    int pict;
+    if (page_ == 1) {
+        pict = comm_;
+        msgShrunk_ = false;
+    } else if (page_ == 2) {
+        pict = megcomm_;
+    } else {
+        return;
+    }
+    drawPic(pict, 0, 189, false);
     tx_ = 12;
     ty_ = 191;
     if (mode == 0) {
         drawText(text);
     } else if (mode == 1) {
-        timedText_ = text;
-        timedShown_ = true;
-        events_ = &events;
-        if (!timedEvent_) timedEvent_ = events.acquire();
-        Event& e = *timedEvent_;
-        e.kind = 10;
-        e.count = 0;
-        e.v09 = tx_;
-        e.v0D = ty_;
-        e.handler = &Hud::timedTick;
-        e.owner = this;
-        drawText(timedText_);
-    }
+        if (page_ == 2 && !msgShrunk_) {
+            setView(248, 189);
+            msgShrunk_ = true;
+        }
+    } else if (mode == 2) {
+        if (page_ == 2 && msgShrunk_) {
+            setView(248, 200);
+            msgShrunk_ = false;
+        }
 
+    }
+}
+
+void Hud::message(const std::string& text, int mode, EventTable& events) {
+    if (page_ != 1 && page_ != 2) return;
+    putMessage(text, mode);
+    if (mode != 1) return;
+
+    timedText_ = text;
+    timedShown_ = true;
+    events_ = &events;
+    if (!timedEvent_) timedEvent_ = events.acquire();
+    Event& e = *timedEvent_;
+    e.kind = 10;
+    e.count = 0;
+    e.v09 = tx_;
+    e.v0D = ty_;
+    e.handler = &Hud::timedTick;
+    e.owner = this;
+    drawText(timedText_);
 }

@@ -37,8 +37,7 @@ constexpr double kNoWall = 384.0 + 1.0 / 65536.0;
 int roundHalfTrunc(double v) { return static_cast<int>(v + 0.5); }
 }
 
-bool Renderer::init(Catalogs& cat, int w, int h, std::string* err) {
-    cat_ = &cat;
+void Renderer::resize(int w, int h) {
 
     W_ = std::min(w & ~3, 302);
     H_ = std::min(h, 200);
@@ -55,13 +54,19 @@ bool Renderer::init(Catalogs& cat, int w, int h, std::string* err) {
         colRatio_[i] = static_cast<double>((i + 1) - cx_) / cx_;
     }
     wallDepth_.assign(W_, kNoWall);
+    rowRatio_.resize(H_);
+    for (int r = 0; r < H_; ++r) rowRatio_[r] = (cy_ - r + 0.5) / cx_;
+    spans_.clear();
+}
+
+bool Renderer::init(Catalogs& cat, int w, int h, std::string* err) {
+    cat_ = &cat;
+    resize(w, h);
 
     for (int a = 0; a < 256; ++a) {
         cos256f_[a] = static_cast<int32_t>(std::cos(a * 2.0 * kPi / 256.0) * 65536.0 + 0.5);
         sin256f_[a] = static_cast<int32_t>(std::sin(a * 2.0 * kPi / 256.0) * 65536.0 + 0.5);
     }
-    rowRatio_.resize(H_);
-    for (int r = 0; r < H_; ++r) rowRatio_[r] = (cy_ - r + 0.5) / cx_;
 
     auto need = [&](const char* name) {
         const int n = cat.find(name);

@@ -18,6 +18,7 @@ struct View {
 class Renderer {
 public:
     bool init(Catalogs& cat, int w, int h, std::string* err);
+    void resize(int w, int h);
 
     void setLightType(int type);
     void setOutdoor(bool outdoor) { outdoor_ = outdoor; }

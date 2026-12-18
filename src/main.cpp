@@ -69,6 +69,7 @@ struct Options {
     bool hasStart = false;
     int startX = 1, startY = 6, startDir = 0;
     int viewW = 208, viewH = 140;
+    bool viewGiven = false;
     int scale = 4;
     std::string shot;
 };
@@ -77,7 +78,9 @@ void usage() {
     std::printf(
         "usage: scengine --data <folder> [--map <name>] [--start x,y[,dir]] [--view WxH] [--scale n]\n"
         "  keys: arrows / numpad 1-9 to walk, right click or O = use a door, N = noclip,\n"
-        "        [ ] = previous / next map, F11 = debug options, Esc = quit\n");
+        "        Tab = big view, F3-F6 = select hand / skill, [ ] = previous / next map,\n"
+        "        F11 = debug options, Esc = quit\n"
+        "  --view WxH shows only the 3D view (no status screen; for development)\n");
 }
 
 bool parseArgs(int argc, char** argv, Options& o) {
@@ -97,6 +100,7 @@ bool parseArgs(int argc, char** argv, Options& o) {
         } else if (!std::strcmp(a, "--view")) {
             const char* v = next();
             if (!v || std::sscanf(v, "%dx%d", &o.viewW, &o.viewH) != 2) return false;
+            o.viewGiven = true;
         } else if (!std::strcmp(a, "--scale")) { const char* v = next(); if (!v) return false; o.scale = std::atoi(v); }
         else if (!std::strcmp(a, "--shot")) { const char* v = next(); if (!v) return false; o.shot = v; }
         else { std::fprintf(stderr, "unknown argument: %s\n", a); return false; }
@@ -164,7 +168,7 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    const bool useHud = renderer.width() == 208 && renderer.height() == 140;
+    const bool useHud = !opt.viewGiven;
     Hud hud;
     if (useHud && !hud.init(cat, &err)) {
         showError(err);
@@ -259,12 +263,12 @@ int main(int argc, char** argv) {
         showError(std::string("SDL_Init failed: ") + SDL_GetError());
         return 1;
     }
-    const int W = renderer.width(), H = renderer.height();
-    const int SW = useHud ? Hud::kW : W, SH = useHud ? Hud::kH : H;
+
+    const int SW = useHud ? Hud::kW : renderer.width(), SH = useHud ? Hud::kH : renderer.height();
     GameRandom rng;
     if (useHud) {
         hud.resetFace(rng);
-        hud.openPage1();
+        hud.start();
     }
 
     SDL_Window* win = SDL_CreateWindow("Shadow Caster Engine (dev)", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
@@ -289,17 +293,26 @@ int main(int argc, char** argv) {
     const char* shownMessage = nullptr;
     Uint64 messageUntil = 0;
 
-    auto rightClick = [&](int wx, int wy) {
+    int selectedHand = 0;
+
+    int shownX = useHud ? hud.viewX() : 0, shownY = useHud ? hud.viewY() : 0;
+    int shownW = renderer.width(), shownH = renderer.height();
+
+    auto toScreen = [&](int wx, int wy, int& sx, int& sy) {
         int ww = 1, wh = 1;
         SDL_GetWindowSize(win, &ww, &wh);
+        sx = wx * SW / std::max(1, ww);
+        sy = wy * SH / std::max(1, wh);
+    };
 
-        const int col = wx * SW / std::max(1, ww) - (useHud ? hud.viewX() : 0);
-        const int row = wy * SH / std::max(1, wh) - (useHud ? hud.viewY() : 0);
-        if (col <= 0 || col >= W || row <= 0 || row >= H) return;
+    auto rightClick = [&](int sx, int sy, int hand) {
+        const int col = sx - shownX, row = sy - shownY;
+        if (col <= 0 || col >= shownW || row <= 0 || row >= shownH) return;
         const int d = renderer.pickDoor(col, row);
         if (d < 0) return;
         const char* msg = nullptr;
-        if (!doors.use(d, player, collision, events, &msg)) doors.use(d, player, collision, events, &msg);
+        if (!doors.use(d, player, collision, events, &msg) && hand == 0)
+            doors.use(d, player, collision, events, &msg);
         if (msg) {
 
             if (useHud) hud.message(msg, 1, events);
@@ -338,13 +351,32 @@ int main(int argc, char** argv) {
                 setKey(player, sc, down);
 
                 if (down && !ev.key.repeat && sc == SDL_SCANCODE_O) {
-                    int mx = 0, my = 0;
+                    int mx = 0, my = 0, sx = 0, sy = 0;
                     SDL_GetMouseState(&mx, &my);
-                    rightClick(mx, my);
+                    toScreen(mx, my, sx, sy);
+                    rightClick(sx, sy, 0);
+                }
+
+                if (down && useHud) {
+                    if (sc == SDL_SCANCODE_TAB) hud.toggleForm();
+                    if (sc == SDL_SCANCODE_F3) hud.selectHand(1, selectedHand);
+                    if (sc == SDL_SCANCODE_F4) hud.selectHand(2, selectedHand);
+                    if (sc == SDL_SCANCODE_F5) hud.selectHand(3, selectedHand);
+                    if (sc == SDL_SCANCODE_F6) hud.selectHand(4, selectedHand);
                 }
             }
-            if (ev.type == SDL_MOUSEBUTTONDOWN && ev.button.button == SDL_BUTTON_RIGHT && !menu.isOpen())
-                rightClick(ev.button.x, ev.button.y);
+            if (ev.type == SDL_MOUSEBUTTONDOWN && !menu.isOpen() &&
+                (ev.button.button == SDL_BUTTON_LEFT || ev.button.button == SDL_BUTTON_RIGHT)) {
+                const int b = ev.button.button == SDL_BUTTON_LEFT ? 1 : 2;
+                int sx = 0, sy = 0;
+                toScreen(ev.button.x, ev.button.y, sx, sy);
+                if (useHud) {
+
+                    if (hud.click(sx, sy, b, selectedHand, events) && b == 2) rightClick(sx, sy, selectedHand);
+                } else if (b == 2) {
+                    rightClick(sx, sy, selectedHand);
+                }
+            }
         }
         const Uint64 now = SDL_GetPerformanceCounter();
         acc += (now - last) * 1000.0 / SDL_GetPerformanceFrequency();
@@ -374,11 +406,18 @@ int main(int argc, char** argv) {
                 keepZ = true;
             }
         }
+
+        if (useHud && (renderer.width() != hud.renderW() || renderer.height() != hud.renderH()))
+            renderer.resize(hud.renderW(), hud.renderH());
         const View nv = makeView();
         const double oldZ = view.z;
         view = nv;
         if (keepZ) view.z = oldZ;
         renderer.render(level, anim, view);
+        shownX = useHud ? hud.viewX() : 0;
+        shownY = useHud ? hud.viewY() : 0;
+        shownW = renderer.width();
+        shownH = renderer.height();
 
         const uint8_t* pal = renderer.palette();
         if (useHud) {
@@ -388,7 +427,8 @@ int main(int argc, char** argv) {
             const int ci = ((player.x >> 22) + (player.y >> 22) * 32) & 1023;
             hp.cellB = level.B[ci];
             hp.cellD = level.D[ci];
-            hud.frame(hp, renderer.pixels(), W, H);
+            hp.selectedHand = selectedHand;
+            hud.frame(hp, renderer.pixels(), renderer.width(), renderer.height());
         }
         const auto& px = useHud ? hud.screen() : renderer.pixels();
         for (size_t i = 0; i < px.size(); ++i) std::memcpy(&rgb[i * 3], pal + px[i] * 3, 3);
