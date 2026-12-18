@@ -340,6 +340,7 @@ void Renderer::collectSprites() {
         if (f.dirs != 0) pic += ((a - f.angle + 128) >> 5) & 7;
         Span sp{};
         sp.kind = 3;
+        sp.frame = idx;
         sp.slope = false;
         sp.row = -1;
         sp.pic = sprites_->isLoaded(pic) ? cat_->get(pic) : nullptr;
@@ -434,17 +435,51 @@ bool Renderer::spriteHit(const Span& sp, int col, int row) const {
 }
 
 int Renderer::pickDoor(int col, int row) const {
+    const Pick p = pick(col, row);
+    if (p.kind == 5) return kPickSprite + p.frame;
+    if (p.kind == 4) return p.door;
+    return -1;
+}
+
+Renderer::Pick Renderer::pick(int col, int row) const {
+    Pick r;
     for (auto it = spans_.rbegin(); it != spans_.rend(); ++it) {
         const Span& sp = *it;
         if (sp.kind == 3) {
-            if (spriteHit(sp, col, row)) return -1;
+            if (spriteHit(sp, col, row)) {
+                r.kind = 5;
+                r.frame = sp.frame;
+                return r;
+            }
         } else if (sp.kind == 2 || sp.kind == 4) {
-            if (sp.col == col) return sp.door;
+            if (sp.col == col) {
+                r.kind = 4;
+                r.door = sp.door;
+                return r;
+            }
         } else if (sp.row == row && col >= sp.c0 && col < sp.c1) {
-            return -1;
+
+            r.kind = (sp.key & 0x80000u) ? 3 : 2;
+            const double xl = v_.x + sp.zl * cosA_ + sp.zl * sinA_ * colRatio_[sp.c0];
+            const double yl = v_.y - sp.zl * sinA_ + sp.zl * cosA_ * colRatio_[sp.c0];
+            double dx, dy;
+            if (!sp.slope) {
+                dx = sp.zl * sinA_ / cx_;
+                dy = sp.zl * cosA_ / cx_;
+            } else {
+                const double xr = v_.x + sp.zr * cosA_ + sp.zr * sinA_ * colRatio_[sp.c1];
+                const double yr = v_.y - sp.zr * sinA_ + sp.zr * cosA_ * colRatio_[sp.c1];
+                dx = (xr - xl) / (sp.c1 - sp.c0);
+                dy = (yr - yl) / (sp.c1 - sp.c0);
+            }
+            r.x = floorInt(xl + dx * (col - sp.c0));
+            r.y = floorInt(yl + dy * (col - sp.c0));
+            return r;
         }
     }
-    return -1;
+
+    if (col >= 0 && col < W_ && wallDepth_[col] != kNoWall) r.kind = 1;
+    return r;
 }
 
 void Renderer::processCell(const Level& lv, const Animations& anim, const Range& rg, std::vector<Range>& next) {

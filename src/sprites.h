@@ -9,6 +9,7 @@ struct SpriteFrame {
     int pic = 0;
     uint8_t dirs = 0;
     int32_t angle = 0;
+    int owner = -1;
 };
 
 class Sprites {

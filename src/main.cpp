@@ -26,6 +26,7 @@
 #include "game_random.h"
 #include "hud.h"
 #include "objects.h"
+#include "items.h"
 #include "sprites.h"
 #include "events.h"
 #include "floor_events.h"
@@ -162,6 +163,12 @@ int main(int argc, char** argv) {
         showError(err + "\n\nPlease check the data folder.");
         return 1;
     }
+
+    Items items;
+    if (!items.loadTypes(joinPath(opt.dataDir, "itemtype.nfo"), &err)) {
+        showError(err + "\n\nPlease check the data folder.");
+        return 1;
+    }
     Renderer renderer;
     if (!renderer.init(cat, opt.viewW, opt.viewH, &err)) {
         showError(err);
@@ -211,6 +218,8 @@ int main(int argc, char** argv) {
 
         sprites.clear();
         objects.load(lib, cat, m.name, level, sprites, &err);
+
+        items.enterMap(m.number, m.name, lib, cat, sprites, level, &err);
 
         collision.build(level, &doors, &objects);
 
@@ -305,20 +314,76 @@ int main(int argc, char** argv) {
         sy = wy * SH / std::max(1, wh);
     };
 
+    const int form = 0;
+
+    auto tryPickUp = [&](int owner) {
+        const auto r = items.pickUp(owner, static_cast<int>(player.x >> 22), static_cast<int>(player.y >> 22), sprites);
+        if (!useHud) return;
+        hud.message(r.reached ? "Trying to reach..." : "Item too far.", 1, events);
+        if (r.took) {
+            hud.setCursorPic(items.handPic(owner));
+            hud.message(items.typeOf(owner)->name, 1, events);
+        }
+    };
+
+    auto release = [&](const Renderer::Pick& pk, int region) {
+        const int c = items.cursor();
+        if (c < 0) return;
+        if (region >= 7 && pk.kind != 1) {
+            if (pk.kind != 2 && pk.kind != 3) return;
+            events.run(&floorEvents);
+
+            items.drop(c, pk.x, pk.y, info->number, cat, sprites, level);
+            items.cursorRef() = -1;
+            if (useHud) hud.resetCursorPic(region);
+        }
+
+    };
+
     auto rightClick = [&](int sx, int sy, int hand) {
         const int col = sx - shownX, row = sy - shownY;
         if (col <= 0 || col >= shownW || row <= 0 || row >= shownH) return;
-        const int d = renderer.pickDoor(col, row);
-        if (d < 0) return;
-        const char* msg = nullptr;
-        if (!doors.use(d, player, collision, events, &msg) && hand == 0)
-            doors.use(d, player, collision, events, &msg);
-        if (msg) {
+        const int region = useHud ? hud.region(sx, sy) : 0;
+        const Renderer::Pick pk = renderer.pick(col, row);
 
+        const char* msg = nullptr;
+        auto showMsg = [&]() {
+            if (!msg) return;
             if (useHud) hud.message(msg, 1, events);
             else player.message = msg;
+        };
+
+        if (pk.kind == 4 && doors.use(pk.door, player, collision, events, &msg)) return showMsg();
+
+        const int owner = pk.kind == 5 ? sprites.at(pk.frame).owner : -1;
+        const bool isItem = owner >= 0 && items.typeOf(owner);
+        if (items.cursor() < 0 && isItem) return tryPickUp(owner);
+
+        if (hand != 0) return;
+        switch (pk.kind) {
+            case 1:
+                break;
+            case 2:
+                release(pk, region);
+                break;
+            case 4:
+                if (items.cursor() < 0) {
+                    doors.use(pk.door, player, collision, events, &msg);
+                    showMsg();
+                }
+                break;
+            case 5:
+                if (isItem) tryPickUp(owner);
+                break;
+            default:
+                break;
         }
     };
+    std::vector<uint8_t> shown;
+    if (useHud) {
+        hud.setItems(&items);
+        SDL_ShowCursor(SDL_DISABLE);
+    }
     while (running) {
         SDL_Event ev;
         while (SDL_PollEvent(&ev)) {
@@ -354,7 +419,10 @@ int main(int argc, char** argv) {
                     int mx = 0, my = 0, sx = 0, sy = 0;
                     SDL_GetMouseState(&mx, &my);
                     toScreen(mx, my, sx, sy);
-                    rightClick(sx, sy, 0);
+
+                    const int dx = sx - shownX, dy = sy - shownY;
+                    if (!useHud || (dx != 0 && dx < shownW && dy != 0 && dy < shownH)) rightClick(sx, sy, 0);
+                    else hud.keyO(sx, sy, form, events);
                 }
 
                 if (down && useHud) {
@@ -430,7 +498,16 @@ int main(int argc, char** argv) {
             hp.selectedHand = selectedHand;
             hud.frame(hp, renderer.pixels(), renderer.width(), renderer.height());
         }
-        const auto& px = useHud ? hud.screen() : renderer.pixels();
+        if (useHud) {
+
+            int mx = 0, my = 0, sx = 0, sy = 0;
+            SDL_GetMouseState(&mx, &my);
+            toScreen(mx, my, sx, sy);
+            hud.chooseCursor(hud.region(sx, sy), selectedHand);
+            shown = hud.screen();
+            if (!menu.isOpen()) hud.drawCursor(shown, sx, sy);
+        }
+        const auto& px = useHud ? shown : renderer.pixels();
         for (size_t i = 0; i < px.size(); ++i) std::memcpy(&rgb[i * 3], pal + px[i] * 3, 3);
         menu.draw(rgb, SW, SH);
         SDL_UpdateTexture(tex, nullptr, rgb.data(), SW * 3);

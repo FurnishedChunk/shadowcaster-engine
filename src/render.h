@@ -15,6 +15,8 @@ struct View {
     int angle = 0;
 };
 
+constexpr int kPickSprite = 1 << 20;
+
 class Renderer {
 public:
     bool init(Catalogs& cat, int w, int h, std::string* err);
@@ -29,6 +31,14 @@ public:
     bool drawClippedBottomRow = false;
 
     int pickDoor(int col, int row) const;
+
+    struct Pick {
+        int kind = 0;
+        int door = -1;
+        int frame = -1;
+        int x = 0, y = 0;
+    };
+    Pick pick(int col, int row) const;
 
     int width() const { return W_; }
     int height() const { return H_; }
@@ -45,6 +55,7 @@ private:
         const std::vector<uint8_t>* pic = nullptr;
         int32_t sprD = 0, sprLat = 0, sprZr = 0;
         int door = -1, col = 0;
+        int frame = -1;
         const uint8_t* colData = nullptr;
         size_t colRows = 0;
         double z = 0, topRel = 0, botNeg = 0;

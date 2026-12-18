@@ -7,6 +7,7 @@
 class Catalogs;
 class EventTable;
 class GameRandom;
+class Items;
 struct Event;
 
 struct HudPlayer {
@@ -26,6 +27,7 @@ public:
     static constexpr int kW = 320, kH = 200;
 
     bool init(Catalogs& cat, std::string* err);
+    void setItems(Items* items) { items_ = items; }
 
     void start();
 
@@ -38,6 +40,17 @@ public:
     void message(const std::string& text, int mode, EventTable& events);
 
     bool click(int x, int y, int button, int& selectedHand, EventTable& events);
+
+    void keyO(int x, int y, int form, EventTable& events);
+
+    int region(int x, int y) const;
+
+    void chooseCursor(int region, int selectedHand);
+    void setCursorPic(int num) { cursorPic_ = num; }
+
+    void resetCursorPic(int region) { cursorPic_ = cursor_ + region; }
+
+    void drawCursor(std::vector<uint8_t>& screen, int mx, int my) const;
 
     void toggleForm();
 
@@ -57,7 +70,7 @@ private:
         const uint8_t* px = nullptr;
     };
 
-    enum Act { kNone, kViewSize, kHand, kFaceToggle, kUse3D, kBar };
+    enum Act { kNone, kViewSize, kHand, kFaceToggle, kUse3D, kBar, kSlot, kHandSwap };
     struct Button {
         int x0, y0, x1, y1;
         int num;
@@ -87,6 +100,12 @@ private:
     void changeViewSize(int dir);
     void faceToggle();
     void markHandGroups();
+    void markSlotGroups();
+    void swapSlotHand2(int slot, int& selectedHand, EventTable& events);
+    void swapWithCursor(int& ref, bool isHand, EventTable& events);
+    void drawInvItem(int item, const Button& b);
+    void drawShadow(int num, int x, int y, uint8_t c);
+    int handPicFor(const HudPlayer& p, int i) const;
     void putMessage(const std::string& text, int mode);
     void drawGroup(int g, const HudPlayer& p);
     void drawBars(const HudPlayer& p);
@@ -116,6 +135,13 @@ private:
     int faces_[7][4] = {};
     int techs_[7][2] = {};
     int font_ = -1;
+    int cursor_ = -1, cspell_ = -1, cability_ = -1, chand_ = -1;
+    int cursorPic_ = -1, lastRegion_ = -1;
+    Items* items_ = nullptr;
+
+    static constexpr int kSlotRect[8][4] = {{234, 75, 253, 93},   {261, 75, 280, 93},   {288, 75, 307, 93},
+                                            {234, 101, 253, 119}, {261, 101, 280, 119}, {288, 101, 307, 119},
+                                            {234, 127, 253, 145}, {261, 127, 280, 145}};
 
     int shownPower_ = -1, shownHealth_ = -1;
     int lastAngle_ = -1;

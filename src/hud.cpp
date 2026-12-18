@@ -6,6 +6,7 @@
 
 #include "castr.h"
 #include "events.h"
+#include "items.h"
 #include "game_random.h"
 
 namespace {
@@ -52,6 +53,12 @@ bool Hud::init(Catalogs& cat, std::string* err) {
     morphB_ = need("morphB");
     morphC_ = need("morphC");
     font_ = need("fontdisk");
+
+    cursor_ = need("cursor");
+    cspell_ = need("cspell");
+    cability_ = need("cability");
+    chand_ = need("chand");
+    cursorPic_ = cursor_;
 
     megaaltbar_ = need("megaaltbar");
     megcomm_ = need("megcomm");
@@ -208,10 +215,13 @@ void Hud::setupGroups() {
     g2.b = {btn(225, 0, 239, 14, -1, kViewSize, kViewSize), btn(304, 0, 314, 14, 1, kViewSize, kViewSize),
             btn(248, 1, 295, 48, 0, kNone, kNone)};
 
+    for (int i = 0; i < 8; ++i)
+        g2.b.push_back(btn(kSlotRect[i][0], kSlotRect[i][1], kSlotRect[i][2], kSlotRect[i][3], i, kSlot, kSlot));
+
     Group& g3 = groups_[3];
     g3.x0 = 0, g3.y0 = 156, g3.x1 = 223, g3.y1 = 188;
     g3.b = {btn(17, 163, 38, 183, 0, kNone, kNone),   btn(49, 163, 70, 183, 0, kNone, kNone),
-            btn(85, 163, 106, 183, 1, kHand, kNone),  btn(117, 163, 138, 183, 2, kHand, kNone),
+            btn(85, 163, 106, 183, 1, kHand, kHandSwap), btn(117, 163, 138, 183, 2, kHand, kHandSwap),
             btn(153, 163, 174, 183, 3, kHand, kHand), btn(185, 163, 206, 183, 4, kHand, kHand)};
 
     groups_[4].x0 = 0, groups_[4].y0 = 189, groups_[4].x1 = 225, groups_[4].y1 = 199;
@@ -223,8 +233,8 @@ void Hud::setupGroups() {
     g10.x0 = 257, g10.y0 = 0, g10.x1 = 319, g10.y1 = 199;
     g10.b = {btn(260, 5, 262, 44, -1, kBar, kBar),         btn(315, 5, 317, 44, -2, kBar, kBar),
              btn(265, 1, 312, 48, 0, kFaceToggle, kNone), btn(260, 53, 283, 61, 0, kNone, kNone),
-             btn(291, 53, 315, 61, 0, kNone, kNone),      btn(263, 65, 284, 85, 1, kHand, kNone),
-             btn(291, 65, 312, 85, 2, kHand, kNone),      btn(263, 90, 284, 110, 3, kHand, kHand),
+             btn(291, 53, 315, 61, 0, kNone, kNone),      btn(263, 65, 284, 85, 1, kHand, kHandSwap),
+             btn(291, 65, 312, 85, 2, kHand, kHandSwap),  btn(263, 90, 284, 110, 3, kHand, kHand),
              btn(291, 90, 312, 110, 4, kHand, kHand),     btn(263, 115, 284, 135, 0, kNone, kNone),
              btn(291, 115, 312, 135, 0, kNone, kNone),    btn(258, 139, 286, 157, 1, kNone, kNone),
              btn(289, 139, 317, 157, 2, kNone, kNone),    btn(258, 159, 286, 177, 3, kNone, kNone),
@@ -235,8 +245,12 @@ void Hud::setupGroups() {
     g11.x0 = 257, g11.y0 = 0, g11.x1 = 319, g11.y1 = 199;
     g11.b = {btn(260, 5, 262, 44, -1, kBar, kBar),         btn(315, 5, 317, 44, -2, kBar, kBar),
              btn(265, 1, 312, 48, 0, kFaceToggle, kNone), btn(260, 53, 284, 61, 0, kNone, kNone),
-             btn(291, 53, 315, 61, 0, kNone, kNone),      btn(263, 65, 284, 85, 1, kHand, kNone),
-             btn(291, 65, 312, 85, 2, kHand, kNone)};
+             btn(291, 53, 315, 61, 0, kNone, kNone),      btn(263, 65, 284, 85, 1, kHand, kHandSwap),
+             btn(291, 65, 312, 85, 2, kHand, kHandSwap),  btn(265, 92, 283, 110, 0, kSlot, kSlot),
+             btn(291, 92, 315, 110, 1, kSlot, kSlot),     btn(265, 116, 283, 134, 2, kSlot, kSlot),
+             btn(291, 116, 315, 134, 3, kSlot, kSlot),    btn(265, 140, 283, 158, 4, kSlot, kSlot),
+             btn(291, 140, 315, 158, 5, kSlot, kSlot),    btn(265, 164, 283, 182, 6, kSlot, kSlot),
+             btn(291, 164, 315, 182, 7, kSlot, kSlot)};
 
     Group& g13 = groups_[13];
     g13.x0 = 248, g13.y0 = 0, g13.x1 = 257, g13.y1 = 199;
@@ -371,6 +385,14 @@ bool Hud::click(int x, int y, int button, int& selectedHand, EventTable& events)
                     break;
                 case kUse3D:
                     return true;
+                case kSlot:
+                    if (!items_) break;
+                    if (button == 1) swapSlotHand2(b.num, selectedHand, events);
+                    else swapWithCursor(items_->slot(last_.form, b.num), false, events);
+                    break;
+                case kHandSwap:
+                    if (items_) swapWithCursor(items_->hand(last_.form, b.num - 1), true, events);
+                    break;
                 case kBar: {
                     char buf[64];
                     if (b.num == -1)
@@ -474,8 +496,7 @@ void Hud::drawMegaHands(const HudPlayer& p, int g) {
         const Button& b = groups_[g].b[5 + i];
         fill(b.x0, b.y0, b.x1, b.y1, 1);
 
-        const int idx = p.form * 2 + i;
-        if (idx >= 0 && idx < 14) drawPic(handIcons_[idx], b.x0, b.y0, true);
+        drawPic(handPicFor(p, i), b.x0, b.y0, true);
     }
 }
 
@@ -500,6 +521,10 @@ void Hud::drawGroup(int g, const HudPlayer& p) {
             drawPic(inven_, 224, 0, false);
             if (p.form >= 0 && p.form < 7) drawPic(faces_[p.form][faceState_ & 3], 248, 1, false);
 
+            for (int k = 0; k < 8; ++k)
+                if (items_ && p.form >= 0 && p.form < 7 && items_->slot(p.form, k) >= 0)
+                    drawInvItem(items_->slot(p.form, k), groups_[2].b[3 + k]);
+
             static const int fx[6] = {226, 257, 288, 226, 257, 288}, fy[6] = {159, 159, 159, 179, 179, 179};
             if (p.form == 0) {
                 for (int n = 1; n <= 6; ++n)
@@ -519,8 +544,7 @@ void Hud::drawGroup(int g, const HudPlayer& p) {
             for (int i = 0; i < 2; ++i) {
                 fill(hx[i], 163, hx[i] + 21, 183, 1);
 
-                const int idx = p.form * 2 + i;
-                if (idx >= 0 && idx < 14) drawPic(handIcons_[idx], hx[i], 163, true);
+                drawPic(handPicFor(p, i), hx[i], 163, true);
                 if (p.selectedHand == i + 1) frameRect(hx[i] - 1, 162, hx[i] + 22, 184, 15);
             }
             static const int tx[2] = {153, 185};
@@ -574,6 +598,9 @@ void Hud::drawGroup(int g, const HudPlayer& p) {
             drawMegaHands(p, 11);
             if (p.selectedHand == 1 || p.selectedHand == 2) frameButton(G.b[4 + p.selectedHand]);
 
+            for (int k = 0; k < 8; ++k)
+                if (items_ && p.form >= 0 && p.form < 7 && items_->slot(p.form, k) >= 0)
+                    drawInvItem(items_->slot(p.form, k), G.b[7 + k]);
             drawFaceNumber(p);
             break;
         }
@@ -734,4 +761,135 @@ void Hud::message(const std::string& text, int mode, EventTable& events) {
     e.handler = &Hud::timedTick;
     e.owner = this;
     drawText(timedText_);
+}
+
+int Hud::handPicFor(const HudPlayer& p, int i) const {
+    if (items_ && p.form >= 0 && p.form < 7) {
+        const int it = items_->hand(p.form, i);
+        if (it >= 0) return items_->handPic(it);
+    }
+    const int idx = p.form * 2 + i;
+    return idx >= 0 && idx < 14 ? handIcons_[idx] : -1;
+}
+
+void Hud::drawShadow(int num, int x, int y, uint8_t c) {
+    const Pic p = pic(num);
+    if (!p.px) return;
+    x -= p.xo;
+    y -= p.yo;
+    for (int r = 0; r < p.h && y + r < kH; ++r)
+        for (int col = 0; col < p.w; ++col) {
+            const int X = x + col, Y = y + r;
+            if (X < 0 || X >= kW || Y < 0) continue;
+            if (p.px[r * p.w + col]) back_[Y * kW + X] = c;
+        }
+}
+
+void Hud::drawInvItem(int item, const Button& b) {
+    const int num = items_->handPic(item);
+    const Pic p = pic(num);
+    if (!p.px) return;
+    const int cx = b.x0 + (b.x1 - b.x0) / 2, cy = b.y0 + (b.y1 - b.y0) / 2;
+    drawShadow(num, cx + 2, cy + 1, 1);
+    drawPic(num, cx - p.xo, cy - p.yo, true);
+}
+
+void Hud::markSlotGroups() {
+    if (page_ == 1) {
+        groups_[2].dirty = true;
+    } else if (page_ == 2) {
+        groups_[13].dirty = true;
+        groups_[panel_ == 1 ? 11 : 10].dirty = true;
+    }
+}
+
+void Hud::swapSlotHand2(int slot, int& selectedHand, EventTable& events) {
+    const int f = last_.form;
+    if (f < 0 || f >= 7 || slot < 0 || slot >= 8) return;
+    std::swap(items_->slot(f, slot), items_->hand(f, 1));
+    const int h2 = items_->hand(f, 1);
+    if (h2 >= 0 && items_->typeOf(h2)) message(items_->typeOf(h2)->name, 1, events);
+    selectedHand = 2;
+    markHandGroups();
+}
+
+void Hud::swapWithCursor(int& ref, bool isHand, EventTable& events) {
+
+    std::swap(ref, items_->cursorRef());
+    const int c = items_->cursor();
+    if (c >= 0) {
+        setCursorPic(items_->handPic(c));
+        if (items_->typeOf(c)) message(items_->typeOf(c)->name, 1, events);
+    } else {
+        resetCursorPic(std::max(0, lastRegion_));
+    }
+    if (isHand) {
+        if (page_ == 1) {
+            groups_[3].dirty = true;
+            groups_[2].dirty = true;
+        } else {
+            markSlotGroups();
+        }
+    } else {
+        markSlotGroups();
+    }
+}
+
+void Hud::keyO(int x, int y, int form, EventTable& events) {
+    if (!items_ || form < 0 || form >= 7) return;
+
+    auto in = [&](const Button& b) { return x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1; };
+    if (page_ == 1) {
+        for (int k = 0; k < 8; ++k)
+            if (in(groups_[2].b[3 + k])) return swapWithCursor(items_->slot(form, k), false, events);
+        for (int i = 0; i < 2; ++i)
+            if (in(groups_[3].b[2 + i])) return swapWithCursor(items_->hand(form, i), true, events);
+
+    } else if (page_ == 2) {
+        if (panel_ == 1)
+            for (int k = 0; k < 8; ++k)
+                if (in(groups_[11].b[7 + k])) return swapWithCursor(items_->slot(form, k), false, events);
+        for (int i = 0; i < 2; ++i)
+            if (in(groups_[11].b[5 + i])) return swapWithCursor(items_->hand(form, i), true, events);
+
+    }
+}
+
+int Hud::region(int x, int y) const {
+    if (page_ != 1 && page_ != 2) return 0;
+    if (x < vl_ || x > vr_ || y < vt_ || y > vb_) return 0;
+    const int w = renderW_, h = renderH_;
+    const int x1 = vl_ + w / 3, x2 = vr_ - w / 3;
+    const int y1 = vt_ + h / 2, y2 = vb_ - h / 4;
+    const int row = y <= y1 ? 0 : (y <= y2 ? 1 : 2);
+    const int col = x <= x1 ? 0 : (x <= x2 ? 1 : 2);
+    return row * 3 + col + 1;
+}
+
+void Hud::chooseCursor(int region, int selectedHand) {
+    const int prev = lastRegion_;
+    lastRegion_ = region;
+    if (items_ && items_->cursor() >= 0) return;
+    if (region == 0) cursorPic_ = cursor_;
+    else if (selectedHand >= 5) cursorPic_ = cspell_;
+    else if (selectedHand >= 3) cursorPic_ = cability_;
+    else if (selectedHand >= 1) cursorPic_ = chand_;
+    else if (region != prev) cursorPic_ = cursor_ + region;
+}
+
+void Hud::drawCursor(std::vector<uint8_t>& screen, int mx, int my) const {
+    const Pic p = pic(cursorPic_);
+    if (!p.px) return;
+    if (p.w > 24 || p.h > 24) {
+        std::fprintf(stderr, "Cursor too large (24x24)\n");
+        std::exit(1);
+    }
+    const int x0 = mx - p.xo, y0 = my - p.yo;
+    for (int r = 0; r < p.h; ++r)
+        for (int c = 0; c < p.w; ++c) {
+            const int X = x0 + c, Y = y0 + r;
+            if (X < 0 || X >= kW || Y < 0 || Y >= kH) continue;
+            const uint8_t v = p.px[r * p.w + c];
+            if (v) screen[Y * kW + X] = v;
+        }
 }
