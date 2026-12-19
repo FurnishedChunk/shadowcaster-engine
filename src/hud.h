@@ -74,7 +74,8 @@ public:
 
     int renderW() const { return renderW_; }
     int renderH() const { return renderH_; }
-    int viewX() const { return vl_ & ~3; }
+
+    int viewX() const { return vl_; }
     int viewY() const { return vt_; }
 
     void setOnNewGame(std::function<void()> f) { onNewGame_ = std::move(f); }
@@ -109,7 +110,7 @@ private:
     enum Act {
         kNone, kViewSize, kHand, kFaceToggle, kUse3D, kBar, kSlot, kHandSwap, kEat,
         kOptions,
-        kOptSound, kOptMusic, kOptReturn, kOptQuit, kOptNewGame
+        kOptSound, kOptMusic, kOptReturn, kOptQuit, kOptNewGame, kOptDiff, kOptDiffPick
     };
     struct Button {
         int x0, y0, x1, y1;
@@ -140,6 +141,10 @@ private:
     void optFrame(int n, uint8_t c);
     void drawV20Sum(int sum);
     void openConfirm(std::function<void(bool)> done);
+    void optMessage(const std::string& a, const std::string& b);
+    void drawSnapshot();
+    void drawDifficulty();
+    void drawSlotText();
     void closeConfirm(bool yes);
     void openPage(int page);
     void setView(int w, int h);
@@ -191,6 +196,8 @@ private:
     int prevPage_ = 1;
     int savedStep_ = 7;
     bool diffOpen_ = false;
+
+    float difficulty_ = 1.0f, diffSaved_ = 1.0f;
 
     bool soundOn_ = false, musicOn_ = false, soundLocked_ = true, musicLocked_ = true;
     std::vector<uint8_t> snapshot_;

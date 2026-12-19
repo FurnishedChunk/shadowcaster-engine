@@ -1,6 +1,7 @@
 #include "hud.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 
@@ -10,6 +11,8 @@
 #include "game_random.h"
 
 namespace {
+
+const uint8_t kSlotColors[4] = {0x47, 0x5E, 0x87, 0x7F};
 int16_t rd16(const uint8_t* p) { return static_cast<int16_t>(p[0] | (p[1] << 8)); }
 int32_t rd32(const uint8_t* p) {
     return static_cast<int32_t>(p[0] | (p[1] << 8) | (p[2] << 16) | (static_cast<uint32_t>(p[3]) << 24));
@@ -225,7 +228,7 @@ void Hud::setupGroups() {
     Group& g3 = groups_[3];
     g3.x0 = 0, g3.y0 = 156, g3.x1 = 223, g3.y1 = 188;
 
-    g3.b = {btn(17, 163, 38, 183, 0, kOptions, kNone),   btn(49, 163, 70, 183, 0, kNone, kNone),
+    g3.b = {btn(17, 163, 38, 183, 0, kOptions, kOptions),   btn(49, 163, 70, 183, 0, kNone, kNone),
             btn(85, 163, 106, 183, 1, kHand, kHandSwap), btn(117, 163, 138, 183, 2, kHand, kHandSwap),
             btn(153, 163, 174, 183, 3, kHand, kHand), btn(185, 163, 206, 183, 4, kHand, kHand)};
 
@@ -259,17 +262,18 @@ void Hud::setupGroups() {
 
     Group& g8 = groups_[8];
     g8.x0 = 0, g8.y0 = 0, g8.x1 = 319, g8.y1 = 199;
-    g8.b = {btn(86, 77, 141, 95, 1, kNone, kNone),       btn(86, 100, 145, 122, 2, kNone, kNone),
-            btn(149, 126, 310, 182, 4, kNone, kNone),    btn(211, 113, 271, 126, 5, kNone, kNone),
-            btn(1, 7, 69, 52, 1, kNone, kNone),          btn(1, 54, 69, 99, 2, kNone, kNone),
-            btn(1, 101, 69, 146, 3, kNone, kNone),       btn(1, 148, 69, 193, 4, kNone, kNone),
-            btn(91, 130, 136, 147, 10, kOptSound, kNone), btn(91, 152, 136, 179, 11, kOptMusic, kNone),
-            btn(86, 54, 135, 72, 12, kOptReturn, kNone), btn(86, 31, 135, 49, 13, kOptQuit, kNone),
-            btn(86, 9, 141, 26, 14, kOptNewGame, kNone), btn(92, 175, 131, 190, 15, kNone, kNone),
-            btn(175, 8, 298, 18, 0, kNone, kNone),       btn(175, 24, 298, 32, 1, kNone, kNone),
-            btn(175, 40, 298, 48, 2, kNone, kNone),      btn(175, 56, 298, 64, 3, kNone, kNone),
-            btn(175, 72, 298, 80, 4, kNone, kNone),      btn(179, 88, 229, 103, 5, kNone, kNone),
-            btn(250, 88, 300, 103, 6, kNone, kNone)};
+    auto b8 = [&](int x0, int y0, int x1, int y1, int num, int act) { return btn(x0, y0, x1, y1, num, act, act); };
+    g8.b = {b8(86, 77, 141, 95, 1, kNone),        b8(86, 100, 145, 122, 2, kNone),
+            b8(149, 126, 310, 182, 4, kNone),     b8(211, 113, 271, 126, 5, kNone),
+            b8(1, 7, 69, 52, 1, kNone),           b8(1, 54, 69, 99, 2, kNone),
+            b8(1, 101, 69, 146, 3, kNone),        b8(1, 148, 69, 193, 4, kNone),
+            b8(91, 130, 136, 147, 10, kOptSound), b8(91, 152, 136, 179, 11, kOptMusic),
+            b8(86, 54, 135, 72, 12, kOptReturn),  b8(86, 31, 135, 49, 13, kOptQuit),
+            b8(86, 9, 141, 26, 14, kOptNewGame),  b8(92, 175, 131, 190, 15, kOptDiff),
+            b8(175, 8, 298, 18, 0, kOptDiffPick), b8(175, 24, 298, 32, 1, kOptDiffPick),
+            b8(175, 40, 298, 48, 2, kOptDiffPick), b8(175, 56, 298, 64, 3, kOptDiffPick),
+            b8(175, 72, 298, 80, 4, kOptDiffPick), b8(179, 88, 229, 103, 5, kOptDiffPick),
+            b8(250, 88, 300, 103, 6, kOptDiffPick)};
 
     Group& g13 = groups_[13];
     g13.x0 = 248, g13.y0 = 0, g13.x1 = 257, g13.y1 = 199;
@@ -434,6 +438,27 @@ bool Hud::click(int x, int y, int button, int& selectedHand, EventTable& events)
                     if (diffOpen_) break;
                     if (!musicLocked_) musicOn_ = !musicOn_;
                     optFrame(6, musicOn_ ? 0x4B : 1);
+                    break;
+                case kOptDiff:
+                    if (diffOpen_) break;
+                    drawDifficulty();
+                    optMessage("Please Pick a level.", " ");
+                    diffSaved_ = difficulty_;
+                    diffOpen_ = true;
+                    break;
+                case kOptDiffPick:
+                    if (!diffOpen_) break;
+                    if (b.num <= 4) {
+                        static const float kVals[5] = {0.5f, 0.75f, 1.0f, 1.25f, 1.5f};
+                        difficulty_ = kVals[b.num];
+                        drawDifficulty();
+                    } else {
+                        if (b.num == 6) difficulty_ = diffSaved_;
+
+                        optMessage(" ", " ");
+                        drawSnapshot();
+                        diffOpen_ = false;
+                    }
                     break;
                 case kOptReturn:
                     returnFromOptions();
@@ -1058,6 +1083,10 @@ void Hud::openOptions(const std::function<const std::vector<uint8_t>&()>& render
     optFrame(5, soundOn_ ? 0x4B : 1);
     optFrame(6, musicOn_ ? 0x4B : 1);
 
+    for (int i = 0; i < 4; ++i) optFrame(i + 8, kSlotColors[i]);
+
+    drawSlotText();
+
     drawPart(option_, 211, 113, 60, 13, 211, 113);
     drawV20Sum(v20Sum);
 }
@@ -1127,4 +1156,49 @@ void Hud::confirmKey(int ch) {
     if (!confirm_.open) return;
     if (ch == 'y' || ch == 'Y') closeConfirm(true);
     else if (ch == 'n' || ch == 'N') closeConfirm(false);
+}
+
+void Hud::optMessage(const std::string& a, const std::string& b) {
+    drawPart(option_, 166, 182, 146, 13, 166, 182);
+    drawTextPass(a, 167, 182, false);
+    drawTextPass(b, 167, 188, false);
+}
+
+void Hud::drawSnapshot() {
+    if (snapshot_.size() < 2) return;
+    const int w = snapshot_[0], h = snapshot_[1];
+    for (int r = 0; r < h && r < 0x6C; ++r)
+        for (int c = 0; c < w && c < 0xA0; ++c) {
+            const size_t i = 2 + static_cast<size_t>(r) * w + c;
+            if (i < snapshot_.size()) putPx(0x9F + c, 2 + r, snapshot_[i]);
+        }
+}
+
+void Hud::drawDifficulty() {
+    drawPart(option_, 159, 2, 160, 108, 159, 2);
+    const float v = difficulty_;
+    int y = 2;
+    if (v == 0.5f) y = 9;
+    else if (std::lround((v - 0.75f) * 100.0f) == 0) y = 25;
+    else if (v == 1.0f) y = 41;
+    else if (std::lround((v - 1.25f) * 100.0f) == 0) y = 57;
+    else if (v == 1.5f) y = 73;
+    drawPart(option_, 183, 126, 7, 8, 183, y);
+    drawPart(option_, 183, 126, 7, 8, 290, y);
+}
+
+void Hud::drawSlotText() {
+    fill(158, 126, 318, 177, 0);
+    for (int k = 1; k <= 4; ++k) {
+        const int y = 0x7F + 12 * (k - 1);
+        drawTextPass(std::to_string(k), 0xA1, y, false);
+
+        for (int r = 0; r < 7; ++r)
+            for (int c = 0; c < 5; ++c) {
+                const int X = 0xA0 + c, Y = y + r;
+                if (X >= kW || Y >= kH) continue;
+                uint8_t& px = back_[Y * kW + X];
+                px = px == 0 ? kSlotColors[k - 1] : 0;
+            }
+    }
 }
