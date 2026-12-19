@@ -54,6 +54,10 @@ bool Hud::init(Catalogs& cat, std::string* err) {
     morphC_ = need("morphC");
     font_ = need("fontdisk");
 
+    option_ = need("option");
+    retShaded_ = need("retShaded");
+    savShaded_ = need("savShaded");
+
     cursor_ = need("cursor");
     cspell_ = need("cspell");
     cability_ = need("cability");
@@ -220,7 +224,8 @@ void Hud::setupGroups() {
 
     Group& g3 = groups_[3];
     g3.x0 = 0, g3.y0 = 156, g3.x1 = 223, g3.y1 = 188;
-    g3.b = {btn(17, 163, 38, 183, 0, kNone, kNone),   btn(49, 163, 70, 183, 0, kNone, kNone),
+
+    g3.b = {btn(17, 163, 38, 183, 0, kOptions, kNone),   btn(49, 163, 70, 183, 0, kNone, kNone),
             btn(85, 163, 106, 183, 1, kHand, kHandSwap), btn(117, 163, 138, 183, 2, kHand, kHandSwap),
             btn(153, 163, 174, 183, 3, kHand, kHand), btn(185, 163, 206, 183, 4, kHand, kHand)};
 
@@ -235,7 +240,7 @@ void Hud::setupGroups() {
              btn(265, 1, 312, 48, 0, kFaceToggle, kEat), btn(260, 53, 283, 61, 0, kNone, kNone),
              btn(291, 53, 315, 61, 0, kNone, kNone),      btn(263, 65, 284, 85, 1, kHand, kHandSwap),
              btn(291, 65, 312, 85, 2, kHand, kHandSwap),  btn(263, 90, 284, 110, 3, kHand, kHand),
-             btn(291, 90, 312, 110, 4, kHand, kHand),     btn(263, 115, 284, 135, 0, kNone, kNone),
+             btn(291, 90, 312, 110, 4, kHand, kHand),     btn(263, 115, 284, 135, 0, kOptions, kOptions),
              btn(291, 115, 312, 135, 0, kNone, kNone),    btn(258, 139, 286, 157, 1, kNone, kNone),
              btn(289, 139, 317, 157, 2, kNone, kNone),    btn(258, 159, 286, 177, 3, kNone, kNone),
              btn(289, 159, 317, 177, 4, kNone, kNone),    btn(258, 179, 286, 197, 5, kNone, kNone),
@@ -252,6 +257,20 @@ void Hud::setupGroups() {
              btn(291, 140, 315, 158, 5, kSlot, kSlot),    btn(265, 164, 283, 182, 6, kSlot, kSlot),
              btn(291, 164, 315, 182, 7, kSlot, kSlot)};
 
+    Group& g8 = groups_[8];
+    g8.x0 = 0, g8.y0 = 0, g8.x1 = 319, g8.y1 = 199;
+    g8.b = {btn(86, 77, 141, 95, 1, kNone, kNone),       btn(86, 100, 145, 122, 2, kNone, kNone),
+            btn(149, 126, 310, 182, 4, kNone, kNone),    btn(211, 113, 271, 126, 5, kNone, kNone),
+            btn(1, 7, 69, 52, 1, kNone, kNone),          btn(1, 54, 69, 99, 2, kNone, kNone),
+            btn(1, 101, 69, 146, 3, kNone, kNone),       btn(1, 148, 69, 193, 4, kNone, kNone),
+            btn(91, 130, 136, 147, 10, kOptSound, kNone), btn(91, 152, 136, 179, 11, kOptMusic, kNone),
+            btn(86, 54, 135, 72, 12, kOptReturn, kNone), btn(86, 31, 135, 49, 13, kOptQuit, kNone),
+            btn(86, 9, 141, 26, 14, kOptNewGame, kNone), btn(92, 175, 131, 190, 15, kNone, kNone),
+            btn(175, 8, 298, 18, 0, kNone, kNone),       btn(175, 24, 298, 32, 1, kNone, kNone),
+            btn(175, 40, 298, 48, 2, kNone, kNone),      btn(175, 56, 298, 64, 3, kNone, kNone),
+            btn(175, 72, 298, 80, 4, kNone, kNone),      btn(179, 88, 229, 103, 5, kNone, kNone),
+            btn(250, 88, 300, 103, 6, kNone, kNone)};
+
     Group& g13 = groups_[13];
     g13.x0 = 248, g13.y0 = 0, g13.x1 = 257, g13.y1 = 199;
     g13.b = {btn(248, 0, 256, 14, -1, kViewSize, kViewSize), btn(250, 16, 256, 30, -1, kNone, kNone),
@@ -263,6 +282,8 @@ void Hud::openPage(int page) {
     page_ = page;
     if (page == 1) {
         for (int g : {1, 0, 2, 3, 4}) groups_[g].enabled = groups_[g].dirty = true;
+    } else if (page == 5) {
+        groups_[8].enabled = groups_[8].dirty = true;
     } else {
         for (int g : {panel_ == 1 ? 11 : 10, 5, 0, 13}) groups_[g].enabled = groups_[g].dirty = true;
     }
@@ -366,6 +387,14 @@ void Hud::faceToggle() {
 
 bool Hud::click(int x, int y, int button, int& selectedHand, EventTable& events) {
     auto in = [&](int x0, int y0, int x1, int y1) { return x >= x0 && x <= x1 && y >= y0 && y <= y1; };
+
+    if (confirm_.open) {
+        if (y >= 101 && y <= 113) {
+            if (x >= 123 && x <= 154) closeConfirm(true);
+            else if (x >= 170 && x <= 201) closeConfirm(false);
+        }
+        return false;
+    }
     for (Group& g : groups_) {
         if (!g.enabled || !in(g.x0, g.y0, g.x1, g.y1)) continue;
 
@@ -392,6 +421,34 @@ bool Hud::click(int x, int y, int button, int& selectedHand, EventTable& events)
                     break;
                 case kEat:
                     if (onEat_) onEat_(x, y);
+                    break;
+                case kOptions:
+                    if (onOpenOptions_) onOpenOptions_();
+                    break;
+                case kOptSound:
+                    if (diffOpen_) break;
+                    if (!soundLocked_) soundOn_ = !soundOn_;
+                    optFrame(5, soundOn_ ? 0x4B : 1);
+                    break;
+                case kOptMusic:
+                    if (diffOpen_) break;
+                    if (!musicLocked_) musicOn_ = !musicOn_;
+                    optFrame(6, musicOn_ ? 0x4B : 1);
+                    break;
+                case kOptReturn:
+                    returnFromOptions();
+                    break;
+                case kOptQuit:
+                    askQuit();
+                    break;
+                case kOptNewGame:
+                    if (diffOpen_) break;
+                    openConfirm([this](bool yes) {
+                        if (!yes) return;
+                        snapshot_.clear();
+                        if (onNewGame_) onNewGame_();
+                        returnFromOptions();
+                    });
                     break;
                 case kHandSwap:
                     if (items_) swapWithCursor(items_->hand(last_.form, b.num - 1), true, events);
@@ -616,6 +673,15 @@ void Hud::drawGroup(int g, const HudPlayer& p) {
 }
 
 void Hud::frame(const HudPlayer& p, const std::vector<uint8_t>& view3d, int w, int h) {
+    if (!viewShown_) {
+
+        for (int g = 0; g <= 12; ++g)
+            if (groups_[g].enabled && groups_[g].dirty) {
+                drawGroup(g, p);
+                groups_[g].dirty = false;
+            }
+        return;
+    }
     if (shownPower_ < 0) {
         shownPower_ = p.power;
         shownHealth_ = p.health;
@@ -924,4 +990,141 @@ void Hud::drawHandGroupsNow() {
         drawGroup(13, last_);
         drawGroup(panel_ == 1 ? 11 : 10, last_);
     }
+}
+
+void Hud::hline(int x, int y, int len, uint8_t c) {
+    for (int i = 0; i < len; ++i) putPx(x + i, y, c);
+}
+
+void Hud::vline(int x, int y, int len, uint8_t c) {
+    for (int i = 0; i < len; ++i) putPx(x, y + i, c);
+}
+
+void Hud::optFrame(int n, uint8_t c) {
+    static const int t[12][4] = {{86, 8, 54, 17},  {86, 31, 54, 17}, {86, 54, 54, 17}, {86, 77, 54, 17},
+                                 {86, 100, 54, 17}, {91, 130, 44, 16}, {91, 152, 44, 16}, {91, 174, 44, 16},
+                                 {1, 1, 67, 44},    {1, 52, 67, 44},   {1, 103, 67, 44},  {1, 154, 67, 44}};
+    if (n < 0 || n > 11) return;
+    const int x = t[n][0], y = t[n][1], w = t[n][2], h = t[n][3];
+    hline(x, y, w, c);
+    hline(x, y + h, w + 1, c);
+    vline(x, y, h, c);
+    vline(x + w, y, h + 1, c);
+}
+
+void Hud::drawV20Sum(int sum) {
+    char buf[16];
+    std::snprintf(buf, sizeof buf, "%d", sum);
+    shadowType_ = 5;
+    shadowColor_ = 0;
+    tx_ = 271 - textWidth(buf);
+    ty_ = 114;
+    drawText(buf);
+    shadowType_ = 0;
+}
+
+void Hud::openOptions(const std::function<const std::vector<uint8_t>&()>& renderThumb, int v20Sum) {
+
+    prevPage_ = page_;
+    savedStep_ = step_;
+    snapshot_.clear();
+    for (int g : {1, 0, 2, 13, 12, 11, 10, 2, 3, 4}) groups_[g].dirty = false;
+    openPage(5);
+    gameRunning_ = false;
+    viewShown_ = false;
+
+    drawPic(option_, 0, 0, false);
+    cursorPic_ = cursor_;
+
+    fill(158, 126, 318, 177, 0);
+    renderW_ = 0xA0, renderH_ = 0x6C;
+    vl_ = 0x9F, vt_ = 2, vr_ = 0x13F, vb_ = 0x6E;
+    if (renderThumb) {
+        const std::vector<uint8_t>& px = renderThumb();
+        const int x0 = viewX(), y0 = viewY();
+        for (int r = 0; r < renderH_ && y0 + r < kH; ++r)
+            for (int c = 0; c < renderW_ && x0 + c < kW; ++c)
+                if (static_cast<size_t>(r * renderW_ + c) < px.size()) back_[(y0 + r) * kW + x0 + c] = px[r * renderW_ + c];
+    }
+
+    snapshot_.assign(2 + 160 * 108, 0);
+    snapshot_[0] = 0xA0, snapshot_[1] = 0x6C;
+    for (int r = 0; r < 108; ++r)
+        for (int c = 0; c < 160; ++c) {
+            const int X = 159 + c, Y = 2 + r;
+            snapshot_[2 + r * 160 + c] = (X < kW && Y < kH) ? back_[Y * kW + X] : 0;
+        }
+
+    optFrame(5, soundOn_ ? 0x4B : 1);
+    optFrame(6, musicOn_ ? 0x4B : 1);
+
+    drawPart(option_, 211, 113, 60, 13, 211, 113);
+    drawV20Sum(v20Sum);
+}
+
+void Hud::returnFromOptions() {
+    if (diffOpen_) return;
+    if (page_ != 5) return;
+
+    if (items_ && items_->cursor() >= 0) cursorPic_ = items_->handPic(items_->cursor());
+    openPage(savedStep_ == 8 ? 2 : 1);
+    prevPage_ = page_;
+    gameRunning_ = true;
+    viewShown_ = true;
+    step_ = savedStep_;
+    setView(kViewSizes[step_][0], kViewSizes[step_][1]);
+    if (page_ == 1) {
+        drawPic(backdrop_, 8, 16, false);
+        drawBorder(vl_, vt_, vr_, vb_);
+    }
+    snapshot_.clear();
+}
+
+void Hud::askQuit() {
+    openConfirm([this](bool yes) {
+        if (yes && onQuit_) onQuit_();
+    });
+}
+
+void Hud::optionsKey(int ch, bool shift, bool ctrl, bool alt) {
+    if (page_ != 5 || confirm_.open) return;
+    if (ch == 27) returnFromOptions();
+    else if (ch == 'r' && shift) returnFromOptions();
+    else if (ch == 'x' && alt) askQuit();
+    else if (ch == 'q' && ctrl) askQuit();
+    else if (ch == 'q' && shift) askQuit();
+    else if (ch == 'n' && shift && !diffOpen_) {
+        openConfirm([this](bool yes) {
+            if (!yes) return;
+            snapshot_.clear();
+            if (onNewGame_) onNewGame_();
+            returnFromOptions();
+        });
+    }
+
+}
+
+void Hud::openConfirm(std::function<void(bool)> done) {
+    confirm_.saved.assign(107 * 46, 0);
+    for (int r = 0; r < 46; ++r)
+        for (int c = 0; c < 107; ++c) confirm_.saved[r * 107 + c] = back_[(76 + r) * kW + 107 + c];
+    drawPart(option_, 186, 134, 107, 45, 107, 76);
+    confirm_.open = true;
+    confirm_.done = std::move(done);
+}
+
+void Hud::closeConfirm(bool yes) {
+
+    for (int r = 0; r < 46; ++r)
+        for (int c = 0; c < 107; ++c) back_[(76 + r) * kW + 107 + c] = confirm_.saved[r * 107 + c];
+    confirm_.open = false;
+    auto done = std::move(confirm_.done);
+    confirm_.done = nullptr;
+    if (done) done(yes);
+}
+
+void Hud::confirmKey(int ch) {
+    if (!confirm_.open) return;
+    if (ch == 'y' || ch == 'Y') closeConfirm(true);
+    else if (ch == 'n' || ch == 'N') closeConfirm(false);
 }

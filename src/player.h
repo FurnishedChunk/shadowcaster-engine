@@ -47,9 +47,9 @@ struct Player {
     void enterMap(int mapNumber);
     void tick(const Level& lv);
     void perFrame(const Level& lv);
+    void setState2();
 
 private:
-    void setState2();
     void setState8();
     void setState40();
     bool step(const Level& lv, int dir256, int32_t spd);

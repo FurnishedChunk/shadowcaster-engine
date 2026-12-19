@@ -422,6 +422,43 @@ int main(int argc, char** argv) {
         hud.setOnEat([&](int x, int y) { stats.eat(x - hud.viewLeft(), y - hud.viewTop(), selectedHand); });
         SDL_ShowCursor(SDL_DISABLE);
     }
+
+    auto newGame = [&]() {
+
+        selectedHand = 0;
+
+        stats.newGame(rng);
+
+        items.reset();
+
+        const MapInfo* start = nullptr;
+        for (const MapInfo& m : kMaps)
+            if (m.number == 1) start = &m;
+        if (start) enterMap(*start, 1, 6, 0);
+        renderer.setViewTarget(255);
+        renderer.setViewDist(0);
+        player.setState2();
+    };
+
+    auto openOptions = [&]() {
+        if (!useHud) return;
+        player.fwd = player.back = player.strafeL = player.strafeR = player.turnL = player.turnR = false;
+        int sum = 0;
+        for (int n = 0; n < 7; ++n) sum += stats.f[n].v20;
+        hud.openOptions(
+            [&]() -> const std::vector<uint8_t>& {
+                renderer.resize(0xA0, 0x6C);
+                anim.writeTables();
+                renderer.render(level, anim, makeView());
+                return renderer.pixels();
+            },
+            sum);
+    };
+    if (useHud) {
+        hud.setOnNewGame(newGame);
+        hud.setOnQuit([&]() { running = false; });
+        hud.setOnOpenOptions(openOptions);
+    }
     while (running) {
         SDL_Event ev;
         while (SDL_PollEvent(&ev)) {
@@ -445,9 +482,33 @@ int main(int argc, char** argv) {
                         menu.flip();
                     continue;
                 }
+
+                if (useHud && hud.confirmOpen()) {
+                    if (down) hud.confirmKey(static_cast<int>(ev.key.keysym.sym));
+                    continue;
+                }
+
+                if (useHud && hud.page() == 5) {
+                    if (down) {
+                        int ch = static_cast<int>(ev.key.keysym.sym);
+                        if (sc == SDL_SCANCODE_ESCAPE) ch = 27;
+                        hud.optionsKey(ch, (mod & KMOD_SHIFT) != 0, (mod & KMOD_CTRL) != 0, (mod & KMOD_ALT) != 0);
+                    }
+                    continue;
+                }
+
                 if (down && sc == SDL_SCANCODE_ESCAPE) running = false;
-                if (down && sc == SDL_SCANCODE_Q && (mod & KMOD_CTRL)) running = false;
-                if (down && sc == SDL_SCANCODE_X && (mod & KMOD_ALT)) running = false;
+
+                if (down && sc == SDL_SCANCODE_Q && (mod & KMOD_CTRL)) {
+                    if (useHud) hud.askQuit();
+                    else running = false;
+                    continue;
+                }
+                if (down && sc == SDL_SCANCODE_X && (mod & KMOD_ALT)) {
+                    if (useHud) hud.askQuit();
+                    else running = false;
+                    continue;
+                }
                 if (down && !ev.key.repeat && sc == SDL_SCANCODE_N) player.noclip = !player.noclip;
                 if (down && !ev.key.repeat && ev.key.keysym.sym == SDLK_RIGHTBRACKET) cycleMap(1);
                 if (down && !ev.key.repeat && ev.key.keysym.sym == SDLK_LEFTBRACKET) cycleMap(-1);
@@ -464,6 +525,7 @@ int main(int argc, char** argv) {
                 }
 
                 if (down && useHud) {
+                    if (sc == SDL_SCANCODE_F1) openOptions();
                     if (sc == SDL_SCANCODE_TAB) hud.toggleForm();
                     if (sc == SDL_SCANCODE_F3) hud.selectHand(1, selectedHand);
                     if (sc == SDL_SCANCODE_F4) hud.selectHand(2, selectedHand);
@@ -491,6 +553,14 @@ int main(int argc, char** argv) {
         while (acc >= tickMs) {
 
             renderer.stepViewDist();
+            acc -= tickMs;
+
+            if (useHud && hud.confirmOpen()) continue;
+
+            if (useHud && !hud.gameRunning()) {
+                anim.tick();
+                continue;
+            }
             player.tick(level);
             if (player.message && useHud) {
 
@@ -503,9 +573,10 @@ int main(int argc, char** argv) {
             anim.tick();
             items.tick(sprites, collision, level);
             events.run(&floorEvents);
-            acc -= tickMs;
         }
 
+        const bool show3d = !useHud || (hud.viewShown() && !hud.confirmOpen());
+        if (show3d) {
         player.perFrame(level);
         anim.writeTables();
 
@@ -529,6 +600,7 @@ int main(int argc, char** argv) {
         shownY = useHud ? hud.viewY() : 0;
         shownW = renderer.width();
         shownH = renderer.height();
+        }
 
         const uint8_t* pal = renderer.palette();
         if (useHud) {
@@ -546,7 +618,7 @@ int main(int argc, char** argv) {
             hp.cellB = level.B[ci];
             hp.cellD = level.D[ci];
             hp.selectedHand = selectedHand;
-            hud.frame(hp, renderer.pixels(), renderer.width(), renderer.height());
+            if (!hud.confirmOpen()) hud.frame(hp, renderer.pixels(), renderer.width(), renderer.height());
         }
         if (useHud) {
 

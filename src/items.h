@@ -58,6 +58,14 @@ public:
         for (auto& f : hands_) for (int& v : f) v = -1;
     }
 
+    void reset() {
+        items_.clear();
+        visited_.clear();
+        for (auto& f : inv_) for (int& v : f) v = -1;
+        for (auto& f : hands_) for (int& v : f) v = -1;
+        cursor_ = -1;
+    }
+
     bool loadTypes(const std::string& path, std::string* err);
 
     void leaveMap(const Sprites& sprites);

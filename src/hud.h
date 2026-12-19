@@ -77,6 +77,24 @@ public:
     int viewX() const { return vl_ & ~3; }
     int viewY() const { return vt_; }
 
+    void setOnNewGame(std::function<void()> f) { onNewGame_ = std::move(f); }
+    void setOnQuit(std::function<void()> f) { onQuit_ = std::move(f); }
+
+    void setOnOpenOptions(std::function<void()> f) { onOpenOptions_ = std::move(f); }
+
+    void openOptions(const std::function<const std::vector<uint8_t>&()>& renderThumb, int v20Sum);
+
+    void returnFromOptions();
+
+    void askQuit();
+
+    void optionsKey(int ch, bool shift, bool ctrl, bool alt);
+
+    void confirmKey(int ch);
+    bool confirmOpen() const { return confirm_.open; }
+    bool gameRunning() const { return gameRunning_; }
+    bool viewShown() const { return viewShown_; }
+
     int viewLeft() const { return vl_; }
     int viewTop() const { return vt_; }
     int viewRight() const { return vr_; }
@@ -88,7 +106,11 @@ private:
         const uint8_t* px = nullptr;
     };
 
-    enum Act { kNone, kViewSize, kHand, kFaceToggle, kUse3D, kBar, kSlot, kHandSwap, kEat };
+    enum Act {
+        kNone, kViewSize, kHand, kFaceToggle, kUse3D, kBar, kSlot, kHandSwap, kEat,
+        kOptions,
+        kOptSound, kOptMusic, kOptReturn, kOptQuit, kOptNewGame
+    };
     struct Button {
         int x0, y0, x1, y1;
         int num;
@@ -113,6 +135,12 @@ private:
     void drawTextPass(const std::string& s, int x, int y, bool shadow);
 
     void setupGroups();
+    void hline(int x, int y, int len, uint8_t c);
+    void vline(int x, int y, int len, uint8_t c);
+    void optFrame(int n, uint8_t c);
+    void drawV20Sum(int sum);
+    void openConfirm(std::function<void(bool)> done);
+    void closeConfirm(bool yes);
     void openPage(int page);
     void setView(int w, int h);
     void changeViewSize(int dir);
@@ -157,6 +185,20 @@ private:
     int cursorPic_ = -1, lastRegion_ = -1;
     Items* items_ = nullptr;
     std::function<void(int, int)> onEat_;
+    std::function<void()> onNewGame_, onQuit_, onOpenOptions_;
+    int option_ = -1, savShaded_ = -1, retShaded_ = -1;
+    bool gameRunning_ = true, viewShown_ = true;
+    int prevPage_ = 1;
+    int savedStep_ = 7;
+    bool diffOpen_ = false;
+
+    bool soundOn_ = false, musicOn_ = false, soundLocked_ = true, musicLocked_ = true;
+    std::vector<uint8_t> snapshot_;
+    struct Confirm {
+        bool open = false;
+        std::vector<uint8_t> saved;
+        std::function<void(bool)> done;
+    } confirm_;
 
     static constexpr int kSlotRect[8][4] = {{234, 75, 253, 93},   {261, 75, 280, 93},   {288, 75, 307, 93},
                                             {234, 101, 253, 119}, {261, 101, 280, 119}, {288, 101, 307, 119},
