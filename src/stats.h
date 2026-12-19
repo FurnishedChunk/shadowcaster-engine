@@ -7,6 +7,7 @@ class EventTable;
 struct Event;
 class GameRandom;
 class Hud;
+class Renderer;
 class Items;
 class Sprites;
 
@@ -45,6 +46,7 @@ public:
 
     bool eatIgnoresHand = false;
 
+    void setRenderer(Renderer* r) { renderer_ = r; }
     void attach(Hud* hud, Items* items, EventTable* events, Sprites* sprites, const int* selectedHand) {
         hud_ = hud, items_ = items, events_ = events, sprites_ = sprites, selectedHand_ = selectedHand;
     }
@@ -67,6 +69,7 @@ public:
 
 private:
     Hud* hud_ = nullptr;
+    Renderer* renderer_ = nullptr;
     Items* items_ = nullptr;
     EventTable* events_ = nullptr;
     Sprites* sprites_ = nullptr;

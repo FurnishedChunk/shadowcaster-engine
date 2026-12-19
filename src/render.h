@@ -24,6 +24,12 @@ public:
 
     void setLightType(int type);
     void setOutdoor(bool outdoor) { outdoor_ = outdoor; }
+
+    int viewDist() const { return viewDist_; }
+    int viewTarget() const { return viewTarget_; }
+    void setViewTarget(int t) { viewTarget_ = t; }
+    void setViewDist(int v);
+    void stepViewDist();
     void render(const Level& lv, const Animations& anim, const View& v);
     void setDoors(const Doors* doors) { doors_ = doors; }
     void setSprites(const Sprites* sprites) { sprites_ = sprites; }
@@ -92,7 +98,8 @@ private:
     uint8_t pal_[768] = {};
     std::vector<uint8_t> lightTable_;
     int lightStages_ = 59;
-    int lightK_ = 382;
+    int lightK_ = 384;
+    int viewDist_ = 0, viewTarget_ = 0;
     int lightType_ = 0;
     uint8_t fillColor_ = 1;
     bool outdoor_ = true;

@@ -125,6 +125,20 @@ void Renderer::setLightType(int type) {
     skyRight_ = (type == 1) ? fog1Item_ : sky1Item_;
 }
 
+void Renderer::setViewDist(int v) {
+    viewDist_ = v;
+
+    lightK_ = (v * 0x17F00 + 0x10000) >> 16;
+}
+
+void Renderer::stepViewDist() {
+
+    int v = viewDist_;
+    if (v < viewTarget_) v = std::min(v + 8, viewTarget_);
+    else if (v > viewTarget_) v = std::max(v - 8, viewTarget_);
+    if (v != viewDist_) setViewDist(v);
+}
+
 const uint8_t* Renderer::shade(double z) const {
 
     int i = std::clamp(static_cast<int>(z), 0, 384);

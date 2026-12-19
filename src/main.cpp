@@ -204,6 +204,10 @@ int main(int argc, char** argv) {
     player.onStepCtx = &floorEvents;
 
     auto enterMap = [&](const MapInfo& m, int sx, int sy, int sdir) -> bool {
+
+        renderer.setViewTarget(1);
+
+        renderer.setViewTarget(255);
         Level next;
         if (!next.load(lib, m.name, &err)) {
             showError(err);
@@ -284,7 +288,11 @@ int main(int argc, char** argv) {
     int selectedHand = 0;
 
     stats.attach(useHud ? &hud : nullptr, &items, &events, &sprites, &selectedHand);
+    stats.setRenderer(&renderer);
     stats.newGame(rng);
+
+    renderer.setViewTarget(255);
+    renderer.setViewDist(0);
     if (useHud) hud.start();
 
     SDL_Window* win = SDL_CreateWindow("Shadow Caster Engine (dev)", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
@@ -481,6 +489,8 @@ int main(int argc, char** argv) {
         last = now;
         if (acc > 250) acc = 250;
         while (acc >= tickMs) {
+
+            renderer.stepViewDist();
             player.tick(level);
             if (player.message && useHud) {
 

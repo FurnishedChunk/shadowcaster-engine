@@ -1,4 +1,5 @@
 #include "stats.h"
+#include "render.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -205,17 +206,26 @@ bool PlayerStats::use(int useType, int , int , int selectedHand) {
     }
 
     const int lv = spellLevel(useType, selectedHand);
+    if (useType == 32) {
+
+        light = true;
+        Event* e = events_->acquire();
+        e->kind = 6;
+        e->count = 0;
+        e->v09 = 0x4C;
+        e->v0D = renderer_ ? renderer_->viewDist() : 0;
+        e->v11 = lv;
+        e->owner = this;
+        e->handler = &PlayerStats::lightEvent;
+        return true;
+    }
     Event* e = events_->acquire();
     e->kind = 1;
     e->count = 0;
     e->v09 = lv;
     e->owner = this;
     if (useType == 13) e->handler = &PlayerStats::healthEvent;
-    else if (useType == 18) e->handler = &PlayerStats::powerEvent;
-    else {
-        light = true;
-        e->handler = &PlayerStats::lightEvent;
-    }
+    else e->handler = &PlayerStats::powerEvent;
     return true;
 }
 
@@ -228,42 +238,53 @@ void PlayerStats::healthEvent(Event& e, void* ) {
         if (s->form == 2 && hand == 4) h->buttonFrame(7, 0x4B);
         else if (h->page() == 1 || (h->page() == 2 && h->panel() == 2)) h->buttonFrame(7, hand == 4 ? 15 : 0);
     };
-    drawFrame();
-    if (e.count == 0 && h) h->markGroup(3);
 
-    if (e.count > e.v09 * 105) {
-        if (h && (h->page() == 1 || (h->page() == 2 && h->panel() == 2))) h->buttonFrame(7, hand == 4 ? 15 : 0);
-        if (h) h->markGroup(3);
-        s->events_->release(&e);
-        return;
-    }
+    drawFrame();
+
+    const int n = e.count;
+    if (n == 0 && h) h->markGroup(3);
+
+    e.count = n + 1;
+
     Form& c = s->f[s->form];
-    if (e.count % 35 == 1 && c.health < c.maxHealth) {
+    if (n % 35 == 1 && c.health < c.maxHealth) {
         ++c.health;
         s->syncPercent();
     }
-    ++e.count;
+
+    if (n + 1 > e.v09 * 105) {
+        if (h && (h->page() == 1 || (h->page() == 2 && h->panel() == 2))) h->buttonFrame(7, hand == 4 ? 15 : 0);
+        if (h) h->markGroup(3);
+        s->events_->release(&e);
+    }
 }
 
 void PlayerStats::powerEvent(Event& e, void* ) {
     PlayerStats* s = static_cast<PlayerStats*>(e.owner);
 
-    if (e.count > e.v09 * 175) {
-        s->events_->release(&e);
-        return;
-    }
-    if (e.count % 35 == 1 && s->power < s->maxPower) ++s->power;
-    ++e.count;
+    const int n = e.count;
+    e.count = n + 1;
+
+    if (n % 35 == 1 && s->power < s->maxPower) ++s->power;
+
+    if (n + 1 > e.v09 * 175) s->events_->release(&e);
 }
 
 void PlayerStats::lightEvent(Event& e, void* ) {
     PlayerStats* s = static_cast<PlayerStats*>(e.owner);
-    if (e.count > e.v09 * 720) {
+    Renderer* r = s->renderer_;
+    const int n = e.count;
+
+    const int vd = r ? r->viewDist() : 0;
+    if (n >= e.v11 * 720 || vd == e.v0D) {
+
         s->light = false;
+        if (r) r->setViewTarget(e.v0D);
         s->events_->release(&e);
-        return;
     }
-    ++e.count;
+
+    e.count = n + 1;
+    if (r) r->setViewTarget(255);
 }
 
 void PlayerStats::eat(int x, int y, int selectedHand) {
