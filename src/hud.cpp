@@ -213,7 +213,7 @@ void Hud::setupGroups() {
     Group& g2 = groups_[2];
     g2.x0 = 224, g2.y0 = 0, g2.x1 = 319, g2.y1 = 199;
     g2.b = {btn(225, 0, 239, 14, -1, kViewSize, kViewSize), btn(304, 0, 314, 14, 1, kViewSize, kViewSize),
-            btn(248, 1, 295, 48, 0, kNone, kNone)};
+            btn(248, 1, 295, 48, 0, kNone, kEat)};
 
     for (int i = 0; i < 8; ++i)
         g2.b.push_back(btn(kSlotRect[i][0], kSlotRect[i][1], kSlotRect[i][2], kSlotRect[i][3], i, kSlot, kSlot));
@@ -232,7 +232,7 @@ void Hud::setupGroups() {
     Group& g10 = groups_[10];
     g10.x0 = 257, g10.y0 = 0, g10.x1 = 319, g10.y1 = 199;
     g10.b = {btn(260, 5, 262, 44, -1, kBar, kBar),         btn(315, 5, 317, 44, -2, kBar, kBar),
-             btn(265, 1, 312, 48, 0, kFaceToggle, kNone), btn(260, 53, 283, 61, 0, kNone, kNone),
+             btn(265, 1, 312, 48, 0, kFaceToggle, kEat), btn(260, 53, 283, 61, 0, kNone, kNone),
              btn(291, 53, 315, 61, 0, kNone, kNone),      btn(263, 65, 284, 85, 1, kHand, kHandSwap),
              btn(291, 65, 312, 85, 2, kHand, kHandSwap),  btn(263, 90, 284, 110, 3, kHand, kHand),
              btn(291, 90, 312, 110, 4, kHand, kHand),     btn(263, 115, 284, 135, 0, kNone, kNone),
@@ -244,7 +244,7 @@ void Hud::setupGroups() {
     Group& g11 = groups_[11];
     g11.x0 = 257, g11.y0 = 0, g11.x1 = 319, g11.y1 = 199;
     g11.b = {btn(260, 5, 262, 44, -1, kBar, kBar),         btn(315, 5, 317, 44, -2, kBar, kBar),
-             btn(265, 1, 312, 48, 0, kFaceToggle, kNone), btn(260, 53, 284, 61, 0, kNone, kNone),
+             btn(265, 1, 312, 48, 0, kFaceToggle, kEat), btn(260, 53, 284, 61, 0, kNone, kNone),
              btn(291, 53, 315, 61, 0, kNone, kNone),      btn(263, 65, 284, 85, 1, kHand, kHandSwap),
              btn(291, 65, 312, 85, 2, kHand, kHandSwap),  btn(265, 92, 283, 110, 0, kSlot, kSlot),
              btn(291, 92, 315, 110, 1, kSlot, kSlot),     btn(265, 116, 283, 134, 2, kSlot, kSlot),
@@ -389,6 +389,9 @@ bool Hud::click(int x, int y, int button, int& selectedHand, EventTable& events)
                     if (!items_) break;
                     if (button == 1) swapSlotHand2(b.num, selectedHand, events);
                     else swapWithCursor(items_->slot(last_.form, b.num), false, events);
+                    break;
+                case kEat:
+                    if (onEat_) onEat_(x, y);
                     break;
                 case kHandSwap:
                     if (items_) swapWithCursor(items_->hand(last_.form, b.num - 1), true, events);
@@ -844,14 +847,20 @@ void Hud::keyO(int x, int y, int form, EventTable& events) {
             if (in(groups_[2].b[3 + k])) return swapWithCursor(items_->slot(form, k), false, events);
         for (int i = 0; i < 2; ++i)
             if (in(groups_[3].b[2 + i])) return swapWithCursor(items_->hand(form, i), true, events);
-
+        if (in(groups_[2].b[2])) {
+            if (onEat_) onEat_(x, y);
+            return;
+        }
     } else if (page_ == 2) {
         if (panel_ == 1)
             for (int k = 0; k < 8; ++k)
                 if (in(groups_[11].b[7 + k])) return swapWithCursor(items_->slot(form, k), false, events);
         for (int i = 0; i < 2; ++i)
             if (in(groups_[11].b[5 + i])) return swapWithCursor(items_->hand(form, i), true, events);
-
+        if (in(groups_[panel_ == 1 ? 11 : 10].b[2])) {
+            if (onEat_) onEat_(x, y);
+            return;
+        }
     }
 }
 
@@ -892,4 +901,27 @@ void Hud::drawCursor(std::vector<uint8_t>& screen, int mx, int my) const {
             const uint8_t v = p.px[r * p.w + c];
             if (v) screen[Y * kW + X] = v;
         }
+}
+
+void Hud::buttonFrame(int n, uint8_t color) {
+    static const int p1[8][2] = {{225, 158}, {256, 158}, {287, 158}, {225, 178},
+                                 {256, 178}, {287, 178}, {152, 162}, {184, 162}};
+    static const int p2[8][2] = {{257, 138}, {288, 138}, {257, 158}, {288, 158},
+                                 {257, 178}, {288, 178}, {262, 89},  {290, 89}};
+    if (n < 0 || n > 7) return;
+    const int(*t)[2];
+    if (page_ == 1) t = p1;
+    else if (panel_ == 1) return;
+    else t = p2;
+    const int w = n <= 5 ? 30 : 23, h = n <= 5 ? 20 : 22;
+    frameRect(t[n][0], t[n][1], t[n][0] + w, t[n][1] + h, color);
+}
+
+void Hud::drawHandGroupsNow() {
+    if (page_ == 1) {
+        drawGroup(3, last_);
+    } else if (page_ == 2) {
+        drawGroup(13, last_);
+        drawGroup(panel_ == 1 ? 11 : 10, last_);
+    }
 }

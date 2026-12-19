@@ -1,6 +1,7 @@
 
 #pragma once
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -29,6 +30,8 @@ public:
     bool init(Catalogs& cat, std::string* err);
     void setItems(Items* items) { items_ = items; }
 
+    void setOnEat(std::function<void(int, int)> f) { onEat_ = std::move(f); }
+
     void start();
 
     void frame(const HudPlayer& p, const std::vector<uint8_t>& view3d, int w, int h);
@@ -52,6 +55,16 @@ public:
 
     void drawCursor(std::vector<uint8_t>& screen, int mx, int my) const;
 
+    void buttonFrame(int n, uint8_t color);
+
+    void markGroup(int g) {
+        if (g >= 0 && g < 14 && groups_[g].enabled) groups_[g].dirty = true;
+    }
+    int page() const { return page_; }
+    int panel() const { return panel_; }
+
+    void drawHandGroupsNow();
+
     void toggleForm();
 
     void selectHand(int value, int& selectedHand);
@@ -64,13 +77,18 @@ public:
     int viewX() const { return vl_ & ~3; }
     int viewY() const { return vt_; }
 
+    int viewLeft() const { return vl_; }
+    int viewTop() const { return vt_; }
+    int viewRight() const { return vr_; }
+    int viewBottom() const { return vb_; }
+
 private:
     struct Pic {
         int w = 0, h = 0, xo = 0, yo = 0;
         const uint8_t* px = nullptr;
     };
 
-    enum Act { kNone, kViewSize, kHand, kFaceToggle, kUse3D, kBar, kSlot, kHandSwap };
+    enum Act { kNone, kViewSize, kHand, kFaceToggle, kUse3D, kBar, kSlot, kHandSwap, kEat };
     struct Button {
         int x0, y0, x1, y1;
         int num;
@@ -138,6 +156,7 @@ private:
     int cursor_ = -1, cspell_ = -1, cability_ = -1, chand_ = -1;
     int cursorPic_ = -1, lastRegion_ = -1;
     Items* items_ = nullptr;
+    std::function<void(int, int)> onEat_;
 
     static constexpr int kSlotRect[8][4] = {{234, 75, 253, 93},   {261, 75, 280, 93},   {288, 75, 307, 93},
                                             {234, 101, 253, 119}, {261, 101, 280, 119}, {288, 101, 307, 119},

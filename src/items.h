@@ -6,6 +6,7 @@
 #include <vector>
 
 class Catalogs;
+class Collision;
 class LibArchive;
 struct Level;
 class Sprites;
@@ -21,35 +22,62 @@ struct ItemType {
     int use = 0;
     int power = 0;
     int flags = 0;
+    int throwW = 0;
+    int throwD = 0;
+    int throwH = 0;
+};
+
+struct MoveBox {
+    int x0 = 0, x1 = 0, y0 = 0, y1 = 0, z0 = 0, z1 = 0;
+    int w = 0, d = 0, h = 0;
+    int32_t X = 0, Y = 0, Z = 0;
+    void ends();
 };
 
 struct Item {
-    bool used = false;
+    int kind = 5;
     int type = -1;
     int editorId = 0;
     int map = -1;
     int charges = 0;
-    int cellX = 0, cellY = 0;
-    int32_t posX = 0, posY = 0;
-    int32_t z = 0;
+    int angle = 0;
+    int32_t speed = 0;
+    int32_t fall = 0;
+    MoveBox box;
     int sprite = -1;
+
+    int32_t X = 0, Y = 0, Z = 0;
 };
 
 class Items {
 public:
     static constexpr int kMax = 200;
 
+    Items() {
+        for (auto& f : inv_) for (int& v : f) v = -1;
+        for (auto& f : hands_) for (int& v : f) v = -1;
+    }
+
     bool loadTypes(const std::string& path, std::string* err);
 
-    bool enterMap(int mapNum, const std::string& levelName, const LibArchive& lib, Catalogs& cat, Sprites& sprites,
-                  const Level& lv, std::string* err);
+    void leaveMap(const Sprites& sprites);
 
-    void placeFloor(int mapNum, Catalogs& cat, Sprites& sprites, const Level& lv);
+    void rebuildHeld(Catalogs& cat, Sprites& sprites);
+    void enterMap(int mapNum, const std::string& levelName, const LibArchive& lib, Catalogs& cat, Sprites& sprites,
+                  Collision& col, const Level& lv);
 
     struct PickResult { bool reached = false; bool took = false; };
-    PickResult pickUp(int item, int playerCellX, int playerCellY, Sprites& sprites);
+    PickResult pickUp(int item, int playerCellX, int playerCellY, Sprites& sprites, Collision& col);
 
-    void drop(int item, int x, int y, int mapNum, Catalogs& cat, Sprites& sprites, const Level& lv);
+    bool pickable(int item) const;
+
+    void drop(int item, int x, int y, Sprites& sprites, Collision& col, const Level& lv);
+
+    struct Thrower { int32_t x, y, z, eye; int angle16; };
+    bool throwItem(int item, const Thrower& p, int mx, int my, int viewW, int viewH, Sprites& sprites, Collision& col,
+                   const Level& lv);
+
+    void tick(Sprites& sprites, Collision& col, const Level& lv);
 
     int& slot(int form, int i) { return inv_[form][i]; }
     int& hand(int form, int i) { return hands_[form][i]; }
@@ -57,13 +85,15 @@ public:
     int hand(int form, int i) const { return hands_[form][i]; }
 
     int& cursorRef() { return cursor_; }
+    int cursor() const { return cursor_; }
 
     int handPic(int item) const;
+    int floorPic(int item) const;
     const ItemType* typeOf(int item) const;
     Item& at(int i) { return items_[i]; }
     const Item& at(int i) const { return items_[i]; }
     int count() const { return static_cast<int>(items_.size()); }
-    int cursor() const { return cursor_; }
+    int currentMap() const { return map_; }
 
 private:
     std::vector<ItemType> types_;
@@ -72,11 +102,8 @@ private:
     int cursor_ = -1;
     int inv_[7][8];
     int hands_[7][2];
-public:
-    Items() {
-        for (auto& f : inv_) for (int& v : f) v = -1;
-        for (auto& f : hands_) for (int& v : f) v = -1;
-    }
-private:
-    void placeOne(int item, Catalogs& cat, Sprites& sprites, const Level& lv);
+    int map_ = -1;
+    void newSprite(int item, Sprites& sprites);
+
+    bool tryMove(MoveBox& b, int dir, int32_t speed, int32_t updown, const Collision& col, const Level& lv) const;
 };

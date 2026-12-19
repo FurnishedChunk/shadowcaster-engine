@@ -25,6 +25,7 @@ public:
     const SpriteFrame& at(int idx) const { return frames_[idx]; }
 
     const std::vector<int>& used() const { return used_; }
+    bool hasFree() const { return !free_.empty(); }
 
     void markLoaded(int pic) { loaded_.insert(pic); }
     bool isLoaded(int pic) const { return loaded_.count(pic) != 0; }

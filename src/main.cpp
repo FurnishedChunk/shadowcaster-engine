@@ -27,6 +27,7 @@
 #include "hud.h"
 #include "objects.h"
 #include "items.h"
+#include "stats.h"
 #include "sprites.h"
 #include "events.h"
 #include "floor_events.h"
@@ -165,6 +166,7 @@ int main(int argc, char** argv) {
     }
 
     Items items;
+    PlayerStats stats;
     if (!items.loadTypes(joinPath(opt.dataDir, "itemtype.nfo"), &err)) {
         showError(err + "\n\nPlease check the data folder.");
         return 1;
@@ -216,12 +218,15 @@ int main(int argc, char** argv) {
             return false;
         }
 
+        items.leaveMap(sprites);
         sprites.clear();
+        items.rebuildHeld(cat, sprites);
         objects.load(lib, cat, m.name, level, sprites, &err);
 
-        items.enterMap(m.number, m.name, lib, cat, sprites, level, &err);
-
         collision.build(level, &doors, &objects);
+
+        items.enterMap(m.number, m.name, lib, cat, sprites, collision, level);
+        stats.enterMap();
 
         level.setFloorVars(cat, renderer.startflats);
         renderer.setLightType(m.light);
@@ -275,10 +280,12 @@ int main(int argc, char** argv) {
 
     const int SW = useHud ? Hud::kW : renderer.width(), SH = useHud ? Hud::kH : renderer.height();
     GameRandom rng;
-    if (useHud) {
-        hud.resetFace(rng);
-        hud.start();
-    }
+
+    int selectedHand = 0;
+
+    stats.attach(useHud ? &hud : nullptr, &items, &events, &sprites, &selectedHand);
+    stats.newGame(rng);
+    if (useHud) hud.start();
 
     SDL_Window* win = SDL_CreateWindow("Shadow Caster Engine (dev)", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
                                        SW * opt.scale, static_cast<int>(SH * opt.scale * 1.2), SDL_WINDOW_RESIZABLE);
@@ -298,11 +305,11 @@ int main(int argc, char** argv) {
     DebugMenu menu;
     menu.add("NOCLIP (N)", &player.noclip);
     menu.add("DRAW CLIPPED BOTTOM ROW", &renderer.drawClippedBottomRow);
+    menu.add("STOP CELL LIST LOOPS", &collision.guardLoops);
+    menu.add("EAT IGNORES SELECTED HAND", &stats.eatIgnoresHand);
 
     const char* shownMessage = nullptr;
     Uint64 messageUntil = 0;
-
-    int selectedHand = 0;
 
     int shownX = useHud ? hud.viewX() : 0, shownY = useHud ? hud.viewY() : 0;
     int shownW = renderer.width(), shownH = renderer.height();
@@ -314,10 +321,11 @@ int main(int argc, char** argv) {
         sy = wy * SH / std::max(1, wh);
     };
 
-    const int form = 0;
+    const int& form = stats.form;
 
     auto tryPickUp = [&](int owner) {
-        const auto r = items.pickUp(owner, static_cast<int>(player.x >> 22), static_cast<int>(player.y >> 22), sprites);
+        const auto r = items.pickUp(owner, static_cast<int>(player.x >> 22), static_cast<int>(player.y >> 22), sprites,
+                                    collision);
         if (!useHud) return;
         hud.message(r.reached ? "Trying to reach..." : "Item too far.", 1, events);
         if (r.took) {
@@ -326,18 +334,23 @@ int main(int argc, char** argv) {
         }
     };
 
-    auto release = [&](const Renderer::Pick& pk, int region) {
+    auto release = [&](const Renderer::Pick& pk, int region, int sx, int sy) {
         const int c = items.cursor();
         if (c < 0) return;
+
+        events.run(&floorEvents);
         if (region >= 7 && pk.kind != 1) {
-            if (pk.kind != 2 && pk.kind != 3) return;
-            events.run(&floorEvents);
 
-            items.drop(c, pk.x, pk.y, info->number, cat, sprites, level);
-            items.cursorRef() = -1;
-            if (useHud) hud.resetCursorPic(region);
+            items.drop(c, pk.x, pk.y, sprites, collision, level);
+        } else {
+
+            int vl = 0, vt = 0, vr = renderer.width(), vb = renderer.height();
+            if (useHud) vl = hud.viewLeft(), vt = hud.viewTop(), vr = hud.viewRight(), vb = hud.viewBottom();
+            Items::Thrower t{player.x, player.y, player.z, player.eye << 16, player.angle};
+            items.throwItem(c, t, sx - vl, sy - vt, vr - vl, vb - vt, sprites, collision, level);
         }
-
+        items.cursorRef() = -1;
+        if (useHud) hud.resetCursorPic(region);
     };
 
     auto rightClick = [&](int sx, int sy, int hand) {
@@ -356,18 +369,33 @@ int main(int argc, char** argv) {
         if (pk.kind == 4 && doors.use(pk.door, player, collision, events, &msg)) return showMsg();
 
         const int owner = pk.kind == 5 ? sprites.at(pk.frame).owner : -1;
-        const bool isItem = owner >= 0 && items.typeOf(owner);
+        const bool isItem = owner >= 0 && items.typeOf(owner) && items.pickable(owner);
         if (items.cursor() < 0 && isItem) return tryPickUp(owner);
 
+        if (hand == 1 || hand == 2) {
+
+            int vl = 0, vt = 0;
+            if (useHud) vl = hud.viewLeft(), vt = hud.viewTop();
+            stats.useHand(sx - vl, sy - vt, hand);
+            return;
+        }
         if (hand != 0) return;
+        const int pcx = static_cast<int>(player.x >> 22), pcy = static_cast<int>(player.y >> 22);
         switch (pk.kind) {
-            case 1:
+            case 1: {
+                const int dx = pk.wallX - pcx, dy = pk.wallY - pcy;
+                if (dx * dx + dy * dy >= 2) release(pk, region, sx, sy);
                 break;
+            }
             case 2:
-                release(pk, region);
+                release(pk, region, sx, sy);
                 break;
             case 4:
-                if (items.cursor() < 0) {
+                if (items.cursor() >= 0) {
+                    const Door& d = doors.list()[pk.door];
+                    const int dx = d.cx - pcx, dy = d.cy - pcy;
+                    if (dx * dx + dy * dy > 1) release(pk, region, sx, sy);
+                } else {
                     doors.use(pk.door, player, collision, events, &msg);
                     showMsg();
                 }
@@ -382,6 +410,8 @@ int main(int argc, char** argv) {
     std::vector<uint8_t> shown;
     if (useHud) {
         hud.setItems(&items);
+
+        hud.setOnEat([&](int x, int y) { stats.eat(x - hud.viewLeft(), y - hud.viewTop(), selectedHand); });
         SDL_ShowCursor(SDL_DISABLE);
     }
     while (running) {
@@ -457,8 +487,11 @@ int main(int argc, char** argv) {
                 hud.message(player.message, 1, events);
                 player.message = nullptr;
             }
-            if (useHud) hud.faceTick(0, rng);
+
+            if (useHud) hud.faceTick(stats.form, rng);
+            stats.tick();
             anim.tick();
+            items.tick(sprites, collision, level);
             events.run(&floorEvents);
             acc -= tickMs;
         }
@@ -490,6 +523,13 @@ int main(int argc, char** argv) {
         const uint8_t* pal = renderer.palette();
         if (useHud) {
             HudPlayer hp;
+            hp.form = stats.form;
+            hp.health = stats.f[stats.form].health;
+            hp.maxHealth = stats.f[stats.form].maxHealth;
+            hp.power = stats.power;
+            hp.maxPower = stats.maxPower;
+            hp.value20 = stats.f[stats.form].v20;
+            for (int n = 0; n < 7; ++n) hp.canMorph[n] = stats.canMorph[n];
             hp.angle8 = (player.angle >> 8) & 255;
             hp.eyeZ = player.z + player.shakeZ + (player.eye << 16);
             const int ci = ((player.x >> 22) + (player.y >> 22) * 32) & 1023;

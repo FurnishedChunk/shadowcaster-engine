@@ -30,7 +30,8 @@ void Collision::build(const Level& lv, const Doors* doors, const Objects* object
     doors_ = doors;
     objects_ = objects;
     things_.clear();
-    for (auto& c : cells_) c.clear();
+    itemThing_.clear();
+    cells_.fill(-1);
     auto add = [&](int x, int y, uint16_t flags, int value) {
         if (static_cast<int>(things_.size()) >= kMaxWalls) {
             std::fprintf(stderr, "Out of walls, rediminsion MAX_WALLS\n");
@@ -43,8 +44,7 @@ void Collision::build(const Level& lv, const Doors* doors, const Objects* object
         t.cy = y;
         t.value = value;
         things_.push_back(t);
-        auto& cell = cells_[y * 32 + x];
-        cell.insert(cell.begin(), static_cast<int>(things_.size()) - 1);
+        push(static_cast<int>(things_.size()) - 1, x, y);
     };
     for (int y = 0; y < 32; ++y) {
         for (int x = 0; x < 32; ++x) {
@@ -64,8 +64,7 @@ void Collision::build(const Level& lv, const Doors* doors, const Objects* object
             t.cy = d.cy;
             t.ref = static_cast<int>(k);
             things_.push_back(t);
-            auto& cell = cells_[d.cy * 32 + d.cx];
-            cell.insert(cell.begin(), static_cast<int>(things_.size()) - 1);
+            push(static_cast<int>(things_.size()) - 1, d.cx, d.cy);
         }
     }
     if (objects) {
@@ -79,16 +78,56 @@ void Collision::build(const Level& lv, const Doors* doors, const Objects* object
             t.cy = o.cy;
             t.ref = static_cast<int>(k);
             things_.push_back(t);
-            auto& cell = cells_[o.cy * 32 + o.cx];
-            cell.insert(cell.begin(), static_cast<int>(things_.size()) - 1);
+            push(static_cast<int>(things_.size()) - 1, o.cx, o.cy);
         }
     }
 }
 
+void Collision::push(int ti, int cx, int cy) {
+    things_[ti].next = cells_[cy * 32 + cx];
+    cells_[cy * 32 + cx] = ti;
+}
+
+void Collision::pull(int ti, int cx, int cy) {
+    int prev = -1;
+    size_t steps = 0;
+    for (int k = cells_[cy * 32 + cx]; k >= 0; k = things_[k].next) {
+        if (k == ti) {
+            if (prev < 0) cells_[cy * 32 + cx] = things_[k].next;
+            else things_[prev].next = things_[k].next;
+            return;
+        }
+        prev = k;
+        if (guardLoops && ++steps > things_.size()) return;
+    }
+}
+
+void Collision::linkItem(int item, int cx, int cy) {
+    if (item < 0 || !Level::inMap(cx, cy)) return;
+    if (static_cast<int>(itemThing_.size()) <= item) itemThing_.resize(item + 1, -1);
+    if (itemThing_[item] < 0) {
+        Thing t;
+        t.kind = 5;
+        t.ref = item;
+        itemThing_[item] = static_cast<int>(things_.size());
+        things_.push_back(t);
+    }
+    push(itemThing_[item], cx, cy);
+}
+
+void Collision::unlinkItem(int item, int cx, int cy) {
+    if (item < 0 || item >= static_cast<int>(itemThing_.size()) || itemThing_[item] < 0) return;
+    if (!Level::inMap(cx, cy)) return;
+    pull(itemThing_[item], cx, cy);
+}
+
 bool Collision::hasOtherThings(int cx, int cy) const {
     if (!Level::inMap(cx, cy)) return false;
-    for (int ti : cells_[cy * 32 + cx])
+    size_t steps = 0;
+    for (int ti = cells_[cy * 32 + cx]; ti >= 0; ti = things_[ti].next) {
         if (things_[ti].kind != 1 && things_[ti].kind != 2) return true;
+        if (guardLoops && ++steps > things_.size()) break;
+    }
     return false;
 }
 
@@ -153,8 +192,11 @@ bool Collision::hits(const Level& lv, int32_t centerX, int32_t centerY, const Bo
 
             const int idx = y * 32 + x;
             if (idx < 0 || idx >= 1024) continue;
-            for (int ti : cells_[idx]) {
+            size_t steps = 0;
+            for (int ti = cells_[idx]; ti >= 0; ti = things_[ti].next) {
                 if (overlap(box, thingBox(lv, things_[ti]))) return true;
+
+                if (guardLoops && ++steps > things_.size()) break;
             }
         }
     }

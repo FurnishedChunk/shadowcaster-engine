@@ -36,7 +36,9 @@ public:
         int kind = 0;
         int door = -1;
         int frame = -1;
+
         int x = 0, y = 0;
+        int wallX = 0, wallY = 0;
     };
     Pick pick(int col, int row) const;
 
@@ -106,5 +108,7 @@ private:
     const Doors* doors_ = nullptr;
     const Sprites* sprites_ = nullptr;
     std::vector<double> wallDepth_;
+    std::vector<int> wallCellX_, wallCellY_;
+    mutable int pointX_ = 0, pointY_ = 0;
     int32_t cos256f_[256] = {}, sin256f_[256] = {};
 };

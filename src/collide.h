@@ -22,10 +22,12 @@ struct Thing {
     int cx = 0, cy = 0;
     int value = 0;
     int ref = -1;
+    int next = -1;
 };
 
 class Collision {
 public:
+    Collision() { cells_.fill(-1); }
     static constexpr int kMaxWalls = 1000;
 
     void build(const Level& lv, const Doors* doors, const Objects* objects);
@@ -34,6 +36,11 @@ public:
 
     bool hits(const Level& lv, int32_t centerX, int32_t centerY, const Box& box) const;
 
+    void linkItem(int item, int cx, int cy);
+    void unlinkItem(int item, int cx, int cy);
+
+    bool guardLoops = false;
+
 private:
     Box thingBox(const Level& lv, const Thing& t) const;
 
@@ -41,5 +48,8 @@ private:
     const Objects* objects_ = nullptr;
     std::vector<Thing> things_;
 
-    std::array<std::vector<int>, 1024> cells_{};
+    std::array<int, 1024> cells_{};
+    void push(int ti, int cx, int cy);
+    void pull(int ti, int cx, int cy);
+    std::vector<int> itemThing_;
 };

@@ -54,6 +54,8 @@ void Renderer::resize(int w, int h) {
         colRatio_[i] = static_cast<double>((i + 1) - cx_) / cx_;
     }
     wallDepth_.assign(W_, kNoWall);
+    wallCellX_.assign(W_, 0);
+    wallCellY_.assign(W_, 0);
     rowRatio_.resize(H_);
     for (int r = 0; r < H_; ++r) rowRatio_[r] = (cy_ - r + 0.5) / cx_;
     spans_.clear();
@@ -213,6 +215,8 @@ void Renderer::drawWall(const Level& lv, const Animations& anim, int edge, int x
         if (bottomRow < 0 || topRow >= H_) continue;
         bottomRow = std::min(bottomRow, H_ - 1);
         wallDepth_[c] = z;
+        wallCellX_[c] = x;
+        wallCellY_[c] = y;
         const size_t colStart = 130 + static_cast<size_t>(rows) * col;
         for (int r = topRow; r <= bottomRow; ++r) {
             const size_t idx = colStart + static_cast<size_t>(read);
@@ -443,6 +447,8 @@ int Renderer::pickDoor(int col, int row) const {
 
 Renderer::Pick Renderer::pick(int col, int row) const {
     Pick r;
+    r.x = pointX_;
+    r.y = pointY_;
     for (auto it = spans_.rbegin(); it != spans_.rend(); ++it) {
         const Span& sp = *it;
         if (sp.kind == 3) {
@@ -472,13 +478,21 @@ Renderer::Pick Renderer::pick(int col, int row) const {
                 dx = (xr - xl) / (sp.c1 - sp.c0);
                 dy = (yr - yl) / (sp.c1 - sp.c0);
             }
-            r.x = floorInt(xl + dx * (col - sp.c0));
-            r.y = floorInt(yl + dy * (col - sp.c0));
+            pointX_ = floorInt(xl + dx * (col - sp.c0));
+            pointY_ = floorInt(yl + dy * (col - sp.c0));
+            r.x = pointX_;
+            r.y = pointY_;
             return r;
         }
     }
 
-    if (col >= 0 && col < W_ && wallDepth_[col] != kNoWall) r.kind = 1;
+    if (col >= 0 && col < W_ && wallDepth_[col] != kNoWall) {
+        r.kind = 1;
+        r.wallX = wallCellX_[col];
+        r.wallY = wallCellY_[col];
+    }
+    r.x = pointX_;
+    r.y = pointY_;
     return r;
 }
 
