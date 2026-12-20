@@ -56,6 +56,7 @@ void Renderer::resize(int w, int h) {
     wallDepth_.assign(W_, kNoWall);
     wallCellX_.assign(W_, 0);
     wallCellY_.assign(W_, 0);
+    wallEdge_.assign(W_, 0);
     rowRatio_.resize(H_);
     for (int r = 0; r < H_; ++r) rowRatio_[r] = (cy_ - r + 0.5) / cx_;
     spans_.clear();
@@ -231,6 +232,7 @@ void Renderer::drawWall(const Level& lv, const Animations& anim, int edge, int x
         wallDepth_[c] = z;
         wallCellX_[c] = x;
         wallCellY_[c] = y;
+        wallEdge_[c] = edge;
         const size_t colStart = 130 + static_cast<size_t>(rows) * col;
         for (int r = topRow; r <= bottomRow; ++r) {
             const size_t idx = colStart + static_cast<size_t>(read);
@@ -463,18 +465,33 @@ Renderer::Pick Renderer::pick(int col, int row) const {
     Pick r;
     r.x = pointX_;
     r.y = pointY_;
+
+    auto wallCell = [&]() {
+        if (col >= 0 && col < W_) {
+            pickWallX_ = wallCellX_[col];
+            pickWallY_ = wallCellY_[col];
+        }
+    };
+    auto finish = [&](Pick& p) {
+        p.wallX = pickWallX_;
+        p.wallY = pickWallY_;
+        p.edge = pickEdge_;
+    };
     for (auto it = spans_.rbegin(); it != spans_.rend(); ++it) {
         const Span& sp = *it;
         if (sp.kind == 3) {
             if (spriteHit(sp, col, row)) {
                 r.kind = 5;
                 r.frame = sp.frame;
+                finish(r);
                 return r;
             }
         } else if (sp.kind == 2 || sp.kind == 4) {
             if (sp.col == col) {
                 r.kind = 4;
                 r.door = sp.door;
+                wallCell();
+                finish(r);
                 return r;
             }
         } else if (sp.row == row && col >= sp.c0 && col < sp.c1) {
@@ -496,17 +513,20 @@ Renderer::Pick Renderer::pick(int col, int row) const {
             pointY_ = floorInt(yl + dy * (col - sp.c0));
             r.x = pointX_;
             r.y = pointY_;
+            wallCell();
+            finish(r);
             return r;
         }
     }
 
     if (col >= 0 && col < W_ && wallDepth_[col] != kNoWall) {
         r.kind = 1;
-        r.wallX = wallCellX_[col];
-        r.wallY = wallCellY_[col];
+        wallCell();
+        pickEdge_ = wallEdge_[col];
     }
     r.x = pointX_;
     r.y = pointY_;
+    finish(r);
     return r;
 }
 

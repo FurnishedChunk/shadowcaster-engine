@@ -47,6 +47,9 @@ public:
     bool eatIgnoresHand = false;
 
     void setRenderer(Renderer* r) { renderer_ = r; }
+    int32_t lastUse = 0;
+
+    void allowMorph(int n);
     void attach(Hud* hud, Items* items, EventTable* events, Sprites* sprites, const int* selectedHand) {
         hud_ = hud, items_ = items, events_ = events, sprites_ = sprites, selectedHand_ = selectedHand;
     }

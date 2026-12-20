@@ -27,6 +27,7 @@
 #include "hud.h"
 #include "objects.h"
 #include "items.h"
+#include "scripts.h"
 #include "stats.h"
 #include "sprites.h"
 #include "events.h"
@@ -171,6 +172,7 @@ int main(int argc, char** argv) {
         showError(err + "\n\nPlease check the data folder.");
         return 1;
     }
+    items.setItemStart(cat.find("itemstart"));
     Renderer renderer;
     if (!renderer.init(cat, opt.viewW, opt.viewH, &err)) {
         showError(err);
@@ -189,6 +191,21 @@ int main(int argc, char** argv) {
     Level level;
     Player player;
     EventTable events;
+
+    Scripts scripts;
+
+    struct ScriptGlobals {
+        int32_t v60 = 0, v61 = 0;
+        int32_t v62 = 0;
+        int32_t v65 = 0;
+        int32_t v66 = 0;
+        int32_t v78 = 0;
+        int32_t v81 = 0;
+        int32_t v82 = 0;
+        int32_t v85 = 0;
+        int32_t v88 = 0;
+        int32_t v90 = 0;
+    } sg;
     Collision collision;
     Doors doors;
     Sprites sprites;
@@ -215,6 +232,12 @@ int main(int argc, char** argv) {
         }
         events.clearAll();
         hud.eventsCleared();
+        scripts.clearCounters();
+
+        if (!scripts.load(lib, m.name, events, true, &err)) {
+            showError(err);
+            return false;
+        }
         level = next;
 
         if (!doors.load(lib, cat, m.name, renderer.startwalls, level, &err)) {
@@ -237,6 +260,13 @@ int main(int argc, char** argv) {
         renderer.setOutdoor(m.outdoor);
         info = &m;
         player.placeAtCell(level, sx, sy, sdir);
+
+        items.var79 = 0;
+        sg.v60 = static_cast<int32_t>(player.x >> 22);
+        sg.v61 = static_cast<int32_t>(player.y >> 22);
+        sg.v62 = m.number;
+        sg.v78 = 0;
+        sg.v85 = static_cast<int32_t>(player.z >> 16);
         player.enterMap(m.number);
         player.perFrame(level);
         return true;
@@ -358,15 +388,26 @@ int main(int argc, char** argv) {
             items.throwItem(c, t, sx - vl, sy - vt, vr - vl, vb - vt, sprites, collision, level);
         }
         items.cursorRef() = -1;
+        items.cursorNumber = 0;
         if (useHud) hud.resetCursorPic(region);
     };
 
-    auto rightClick = [&](int sx, int sy, int hand) {
+    auto rightClick = [&](int sx, int sy, int hand, bool fromKeyO = false) {
         const int col = sx - shownX, row = sy - shownY;
-        if (col <= 0 || col >= shownW || row <= 0 || row >= shownH) return;
+        if (!fromKeyO && (col <= 0 || col >= shownW || row <= 0 || row >= shownH)) return;
         const int region = useHud ? hud.region(sx, sy) : 0;
         const Renderer::Pick pk = renderer.pick(col, row);
 
+        auto wallValue = [&]() -> int32_t {
+
+            switch (pk.edge) {
+                case 0: return static_cast<int16_t>(level.e(pk.wallX, pk.wallY));
+                case 1: return static_cast<int16_t>(level.g(pk.wallX + 1, pk.wallY));
+                case 2: return static_cast<int16_t>(level.e(pk.wallX, pk.wallY + 1));
+                default: return static_cast<int16_t>(level.g(pk.wallX, pk.wallY));
+            }
+        };
+        if (pk.kind == 1 && !fromKeyO) sg.v65 = wallValue();
         const char* msg = nullptr;
         auto showMsg = [&]() {
             if (!msg) return;
@@ -392,10 +433,12 @@ int main(int argc, char** argv) {
         switch (pk.kind) {
             case 1: {
                 const int dx = pk.wallX - pcx, dy = pk.wallY - pcy;
-                if (dx * dx + dy * dy >= 2) release(pk, region, sx, sy);
+                if (dx * dx + dy * dy < 2) sg.v65 = wallValue();
+                else release(pk, region, sx, sy);
                 break;
             }
             case 2:
+                sg.v82 = level.a(pk.wallX, pk.wallY);
                 release(pk, region, sx, sy);
                 break;
             case 4:
@@ -409,7 +452,17 @@ int main(int argc, char** argv) {
                 }
                 break;
             case 5:
-                if (isItem) tryPickUp(owner);
+                if (isItem) {
+                    tryPickUp(owner);
+                } else if (owner < 0) {
+
+                    for (const Object& o : objects.list()) {
+                        if (o.sprite != pk.frame) continue;
+                        const int dx = o.cx - pcx, dy = o.cy - pcy;
+                        if (dx * dx + dy * dy < 5) items.var79 = static_cast<int16_t>(o.number);
+                        break;
+                    }
+                }
                 break;
             default:
                 break;
@@ -430,6 +483,12 @@ int main(int argc, char** argv) {
         stats.newGame(rng);
 
         items.reset();
+        scripts.clearVars();
+        scripts.clearCounters();
+
+        stats.lastUse = 0;
+        sg.v65 = sg.v82 = sg.v88 = sg.v66 = 0;
+        doors.var84 = 0;
 
         const MapInfo* start = nullptr;
         for (const MapInfo& m : kMaps)
@@ -454,6 +513,106 @@ int main(int argc, char** argv) {
             },
             sum);
     };
+
+    scripts.readVar = [&](int n) -> int32_t {
+        switch (n) {
+            case 60: return sg.v60;
+            case 61: return sg.v61;
+            case 62: return sg.v62;
+            case 63:
+            case 71: return items.cursorNumber;
+            case 65: return sg.v65;
+            case 66: return sg.v66;
+            case 67: return renderer.outdoor() ? 0 : 1;
+            case 68: return stats.f[0].health;
+            case 69: return stats.power;
+            case 70: return player.state;
+            case 72: return stats.form;
+            case 78: return sg.v78;
+            case 79: return items.var79;
+            case 80: return items.var80;
+            case 81: return sg.v81;
+            case 82: return sg.v82;
+            case 83: return stats.lastUse;
+            case 84: return doors.var84;
+            case 85: return sg.v85;
+            case 86: return renderer.pickWallX();
+            case 87: return renderer.pickWallY();
+            case 88: return sg.v88;
+            case 89: return player.lastStepDir;
+            case 90: return sg.v90;
+            default: return 0;
+        }
+    };
+    scripts.writeVar = [&](int n, int32_t v) {
+        switch (n) {
+            case 60: sg.v60 = v; break;
+            case 61: sg.v61 = v; break;
+            case 62: sg.v62 = v; break;
+            case 63:
+            case 71: items.cursorNumber = v; break;
+            case 65: sg.v65 = v; break;
+            case 66: sg.v66 = v; break;
+            case 67: renderer.setOutdoor(v == 0); break;
+            case 68: stats.f[0].health = v; break;
+            case 69: stats.power = v; break;
+            case 70: player.state = v; break;
+            case 72: stats.form = v; break;
+            case 78: sg.v78 = v; break;
+            case 79: items.var79 = v; break;
+            case 80: items.var80 = v; break;
+            case 81: sg.v81 = v; break;
+            case 82: sg.v82 = v; break;
+            case 83: stats.lastUse = v; break;
+            case 84: doors.var84 = v; break;
+            case 85: sg.v85 = v; break;
+            case 88: sg.v88 = v; break;
+            case 89: player.lastStepDir = v; break;
+            case 90: sg.v90 = v; break;
+            default: break;
+        }
+    };
+
+    {
+        static bool warnedCmd[64] = {};
+        scripts.command = [&](int cmd, const std::vector<int32_t>& a, Event&) -> bool {
+            auto arg = [&](size_t i) -> int32_t { return i < a.size() ? a[i] : 0; };
+            switch (cmd) {
+                case 11:
+                    renderer.setLightType(arg(0));
+                    return true;
+                case 12: {
+                    const int d = doors.findByEditor(arg(0) & 0xFF);
+                    doors.setLocked(d, false);
+                    const char* msg = nullptr;
+                    doors.startOpen(d, events, &msg);
+                    return true;
+                }
+                case 13: {
+                    const int d = doors.findByEditor(arg(0) & 0xFF);
+                    doors.startClose(d, events);
+                    return true;
+                }
+                case 17:
+                    renderer.setViewTarget(arg(0));
+                    return true;
+                case 19:
+                    stats.allowMorph(arg(0));
+                    return true;
+                case 27: {
+                    const int d = doors.findByEditor(arg(1) & 0xFF);
+                    doors.setLocked(d, arg(0) != 0);
+                    return true;
+                }
+                default:
+                    if (cmd >= 0 && cmd < 64 && !warnedCmd[cmd]) {
+                        warnedCmd[cmd] = true;
+                        std::fprintf(stderr, "script command %d is not implemented yet\n", cmd);
+                    }
+                    return false;
+            }
+        };
+    }
     if (useHud) {
         hud.setOnNewGame(newGame);
         hud.setOnQuit([&]() { running = false; });
@@ -520,7 +679,8 @@ int main(int argc, char** argv) {
                     toScreen(mx, my, sx, sy);
 
                     const int dx = sx - shownX, dy = sy - shownY;
-                    if (!useHud || (dx != 0 && dx < shownW && dy != 0 && dy < shownH)) rightClick(sx, sy, 0);
+                    const int rEdge = useHud ? hud.viewRight() : shownW, bEdge = useHud ? hud.viewBottom() : shownH;
+                    if (!useHud || (dx != 0 && dx < rEdge && dy != 0 && dy < bEdge)) rightClick(sx, sy, 0, true);
                     else hud.keyO(sx, sy, form, events);
                 }
 
@@ -578,6 +738,10 @@ int main(int argc, char** argv) {
         const bool show3d = !useHud || (hud.viewShown() && !hud.confirmOpen());
         if (show3d) {
         player.perFrame(level);
+
+        sg.v60 = static_cast<int32_t>(player.x >> 22);
+        sg.v61 = static_cast<int32_t>(player.y >> 22);
+        sg.v85 = static_cast<int32_t>(player.z >> 16);
         anim.writeTables();
 
         bool keepZ = false;

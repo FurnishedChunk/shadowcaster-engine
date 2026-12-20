@@ -234,6 +234,7 @@ Items::PickResult Items::pickUp(int item, int playerCellX, int playerCellY, Spri
     if (!r.reached || cursor_ >= 0) return r;
 
     cursor_ = item;
+    cursorNumber = numberOf(item);
 
     it.map = -1;
     SpriteFrame& f = sprites.at(it.sprite);
@@ -242,6 +243,10 @@ Items::PickResult Items::pickUp(int item, int playerCellX, int playerCellY, Spri
         f.X = f.Y = f.Z = 0;
     }
     it.kind = 0;
+
+    var79 = 0;
+    var80 = static_cast<int16_t>(it.editorId);
+    cursorNumber = numberOf(item);
     r.took = true;
     return r;
 }

@@ -34,6 +34,12 @@ public:
     bool load(const LibArchive& lib, Catalogs& cat, const std::string& levelName, int startwalls, Level& lv,
               std::string* err);
     int find(int cx, int cy) const;
+
+    int findByEditor(int id) const;
+    void setLocked(int idx, bool on) {
+        if (on) list_[idx].state |= kDoorLocked;
+        else list_[idx].state &= static_cast<uint8_t>(~kDoorLocked);
+    }
     const std::vector<Door>& list() const { return list_; }
 
     bool use(int idx, const Player& player, const Collision& col, EventTable& events, const char** message);
@@ -43,5 +49,8 @@ public:
 
 private:
     std::vector<Door> list_;
+public:
+    int32_t var84 = 0;
+private:
     int firstdoor_ = -1;
 };

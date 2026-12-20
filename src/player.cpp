@@ -88,6 +88,7 @@ void Player::setState8() {
 
     state = 8;
     shakeLen = 16;
+    shakeK = 0;
     shakeX = shakeY = shakeZ = 0;
     fwdMax = 0x10000;
     accel = 0x400;
@@ -99,6 +100,7 @@ void Player::setState40() {
 
     state = 0x40;
     shakeLen = 16;
+    shakeK = 0;
     shakeX = shakeY = shakeZ = 0;
     fwdMax = 0x40000;
     turnMax = 0x17F;

@@ -24,6 +24,7 @@ public:
 
     void setLightType(int type);
     void setOutdoor(bool outdoor) { outdoor_ = outdoor; }
+    bool outdoor() const { return outdoor_; }
 
     int viewDist() const { return viewDist_; }
     int viewTarget() const { return viewTarget_; }
@@ -45,8 +46,11 @@ public:
 
         int x = 0, y = 0;
         int wallX = 0, wallY = 0;
+        int edge = 0;
     };
     Pick pick(int col, int row) const;
+    int pickWallX() const { return pickWallX_; }
+    int pickWallY() const { return pickWallY_; }
 
     int width() const { return W_; }
     int height() const { return H_; }
@@ -115,7 +119,8 @@ private:
     const Doors* doors_ = nullptr;
     const Sprites* sprites_ = nullptr;
     std::vector<double> wallDepth_;
-    std::vector<int> wallCellX_, wallCellY_;
+    std::vector<int> wallCellX_, wallCellY_, wallEdge_;
+    mutable int pickWallX_ = 0, pickWallY_ = 0, pickEdge_ = 0;
     mutable int pointX_ = 0, pointY_ = 0;
     int32_t cos256f_[256] = {}, sin256f_[256] = {};
 };

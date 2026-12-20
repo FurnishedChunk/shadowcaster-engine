@@ -185,6 +185,7 @@ int PlayerStats::spellLevel(int useType, int selectedHand) const {
 }
 
 bool PlayerStats::use(int useType, int , int , int selectedHand) {
+    lastUse = useType;
 
     if (useType != 13 && useType != 18 && useType != 31 && useType != 32) return false;
 
@@ -256,6 +257,19 @@ void PlayerStats::healthEvent(Event& e, void* ) {
         if (h && (h->page() == 1 || (h->page() == 2 && h->panel() == 2))) h->buttonFrame(7, hand == 4 ? 15 : 0);
         if (h) h->markGroup(3);
         s->events_->release(&e);
+    }
+}
+
+void PlayerStats::allowMorph(int n) {
+    if (n >= 0 && n < 7) canMorph[n] = true;
+    syncPercent();
+    if (hud_) {
+        if (hud_->page() == 1) {
+            hud_->markGroup(2);
+            hud_->markGroup(3);
+        } else if (hud_->page() == 2) {
+            hud_->markGroup(hud_->panel() == 1 ? 11 : 10);
+        }
     }
 }
 

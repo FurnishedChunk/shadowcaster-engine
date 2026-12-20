@@ -64,6 +64,8 @@ public:
         for (auto& f : inv_) for (int& v : f) v = -1;
         for (auto& f : hands_) for (int& v : f) v = -1;
         cursor_ = -1;
+        cursorNumber = 0;
+        var79 = var80 = 0;
     }
 
     bool loadTypes(const std::string& path, std::string* err);
@@ -92,6 +94,12 @@ public:
     int slot(int form, int i) const { return inv_[form][i]; }
     int hand(int form, int i) const { return hands_[form][i]; }
 
+    int32_t cursorNumber = 0;
+    int32_t var79 = 0;
+    int32_t var80 = 0;
+    void setItemStart(int pic) { itemStart_ = pic; }
+    int32_t numberOf(int item) const { return handPic(item) - itemStart_; }
+
     int& cursorRef() { return cursor_; }
     int cursor() const { return cursor_; }
 
@@ -108,6 +116,7 @@ private:
     std::vector<Item> items_;
     std::set<int> visited_;
     int cursor_ = -1;
+    int itemStart_ = 0;
     int inv_[7][8];
     int hands_[7][2];
     int map_ = -1;

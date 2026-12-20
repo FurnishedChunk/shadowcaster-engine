@@ -908,13 +908,15 @@ void Hud::swapSlotHand2(int slot, int& selectedHand, EventTable& events) {
 }
 
 void Hud::swapWithCursor(int& ref, bool isHand, EventTable& events) {
-
+    items_->var79 = 0;
     std::swap(ref, items_->cursorRef());
     const int c = items_->cursor();
     if (c >= 0) {
+        items_->cursorNumber = items_->numberOf(c);
         setCursorPic(items_->handPic(c));
         if (items_->typeOf(c)) message(items_->typeOf(c)->name, 1, events);
     } else {
+        items_->cursorNumber = 0;
         resetCursorPic(std::max(0, lastRegion_));
     }
     if (isHand) {

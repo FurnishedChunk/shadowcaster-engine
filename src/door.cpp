@@ -142,6 +142,7 @@ bool Doors::use(int idx, const Player& player, const Collision& col, EventTable&
     const int dx = px - d.cx, dy = py - d.cy;
     if (dx * dx + dy * dy >= 2) return false;
 
+    var84 = d.number;
     if (!(d.state & kDoorOpen)) {
         if (!(d.state & kDoorClosed)) return false;
         startOpen(idx, events, message);
@@ -152,4 +153,13 @@ bool Doors::use(int idx, const Player& player, const Collision& col, EventTable&
     if (px == d.cx && py == d.cy) return false;
     startClose(idx, events);
     return true;
+}
+
+int Doors::findByEditor(int id) const {
+    for (size_t i = 0; i < list_.size(); ++i)
+        if (list_[i].number == id) return static_cast<int>(i);
+    char buf[80];
+    std::snprintf(buf, sizeof buf, "Door Editor ID %d exceeds number of DOORS in game.", id);
+    std::fprintf(stderr, "%s\n", buf);
+    std::exit(1);
 }
