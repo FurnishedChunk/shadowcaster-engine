@@ -1225,3 +1225,9 @@ void Hud::redrawPageAfterLoading() {
         setView(kViewSizes[step_][0], kViewSizes[step_][1]);
     }
 }
+
+void Hud::adoptTimedEvent(Event* e, EventTable& events) {
+    timedEvent_ = e;
+    events_ = &events;
+    e->owner = this;
+}

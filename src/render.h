@@ -105,6 +105,9 @@ private:
     int lightK_ = 384;
     int viewDist_ = 0, viewTarget_ = 0;
     int lightType_ = 0;
+public:
+    int lightType() const { return lightType_; }
+private:
     uint8_t fillColor_ = 1;
     bool outdoor_ = true;
     int lightsItem_ = -1, skyItem_ = -1, sky1Item_ = -1, fogItem_ = -1, fog1Item_ = -1;

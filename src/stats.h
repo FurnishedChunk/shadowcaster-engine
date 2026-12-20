@@ -5,6 +5,7 @@
 
 class EventTable;
 struct Event;
+using EventHandler = void (*)(Event& ev, void* ctx);
 class GameRandom;
 class Hud;
 class Renderer;
@@ -50,6 +51,9 @@ public:
     int32_t lastUse = 0;
 
     void allowMorph(int n);
+    static EventHandler healthHandler() { return &PlayerStats::healthEvent; }
+    static EventHandler powerHandler() { return &PlayerStats::powerEvent; }
+    static EventHandler lightHandler() { return &PlayerStats::lightEvent; }
 
     void enterByScript();
     uint8_t skillFlags = 0;

@@ -5,6 +5,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -27,6 +29,7 @@
 #include "hud.h"
 #include "objects.h"
 #include "items.h"
+#include "level_state.h"
 #include "scripts.h"
 #include "stats.h"
 #include "sprites.h"
@@ -194,6 +197,23 @@ int main(int argc, char** argv) {
 
     Scripts scripts;
 
+    LevelStates states;
+    std::vector<std::string> mapNames(27);
+    for (const MapInfo& mi : kMaps)
+        if (mi.number >= 0 && mi.number < 27) mapNames[mi.number] = mi.name;
+    {
+        std::string dir;
+        if (char* base = SDL_GetBasePath()) {
+            dir = base;
+            SDL_free(base);
+        }
+        dir += "save/";
+        std::error_code ec;
+        std::filesystem::create_directories(dir, ec);
+        states.setFolder(dir);
+        states.resetAll(mapNames);
+    }
+
     struct ScriptGlobals {
         int32_t v60 = 0, v61 = 0;
         int32_t v62 = 0;
@@ -219,7 +239,162 @@ int main(int argc, char** argv) {
     player.onStep = [](void* ctx) { static_cast<FloorEvents*>(ctx)->onEnterCell(); };
     player.onStepCtx = &floorEvents;
 
+    struct HandlerEntry {
+        int id;
+        EventHandler fn;
+    };
+    const HandlerEntry kHandlers[] = {
+        {2, Scripts::counterHandlerFn()}, {6, Doors::openHandler()},       {7, Doors::closeHandler()},
+        {8, Hud::timedHandler()},         {19, PlayerStats::healthHandler()}, {22, PlayerStats::powerHandler()},
+        {47, mudHandler()},               {49, lavaHandler()},             {51, PlayerStats::lightHandler()},
+        {52, Scripts::scriptHandler()},
+    };
+    auto handlerId = [&](EventHandler fn) -> int {
+        for (const HandlerEntry& h : kHandlers)
+            if (h.fn == fn) return h.id;
+        return -1;
+    };
+
+    auto saveLevelState = [&](const std::string& name) {
+        ChunkFile cf;
+        {
+            ChunkFile::Writer w;
+            for (const auto* a : {&level.A, &level.FL, &level.E, &level.G, &level.C})
+                for (uint16_t v : *a) w.u16(v);
+            for (const auto* a : {&level.B, &level.D, &level.F, &level.H}) w.bytes(a->data(), a->size());
+            cf.put("LAYR", 1, w);
+        }
+        {
+            std::vector<int32_t> v5, v6;
+            scripts.saveLevel(v5, v6);
+            ChunkFile::Writer w;
+            w.u16(static_cast<uint16_t>(v5.size()));
+            for (int32_t v : v5) w.i32(v);
+            w.u16(static_cast<uint16_t>(v6.size()));
+            for (int32_t v : v6) w.i32(v);
+            cf.put("SVAR", 1, w);
+        }
+        {
+            ChunkFile::Writer w;
+            w.i32(renderer.lightType());
+            w.i32(renderer.viewDist());
+            w.i32(renderer.viewTarget());
+            w.u8(renderer.outdoor() ? 0 : 1);
+            cf.put("LITE", 1, w);
+        }
+        {
+            ChunkFile::Writer w;
+            const auto st = doors.saveState();
+            w.u16(static_cast<uint16_t>(st.size()));
+            for (const auto& d : st) {
+                w.u8(d.state);
+                w.f64(d.width);
+            }
+            cf.put("DOOR", 1, w);
+        }
+        {
+            ChunkFile::Writer w;
+            w.i32(events.used());
+            int n = 0;
+            for (int i = 0; i < EventTable::kMax; ++i)
+                if (events.at(i).kind != 0) ++n;
+            w.u16(static_cast<uint16_t>(n));
+            for (int i = 0; i < EventTable::kMax; ++i) {
+                const Event& e = events.at(i);
+                if (e.kind == 0) continue;
+                const int id = handlerId(e.handler);
+                if (id < 0) {
+                    showError("SaveEvent: Event function not found in table.");
+                    std::exit(1);
+                }
+                w.u16(static_cast<uint16_t>(i));
+                w.u16(static_cast<uint16_t>(id));
+                for (int32_t v : {e.kind, e.count, e.v09, e.v0D, e.v11, e.v15}) w.i32(v);
+            }
+            cf.put("EVNT", 1, w);
+        }
+        std::string e2;
+        if (!cf.write(states.pathFor(name), &e2)) std::fprintf(stderr, "%s\n", e2.c_str());
+    };
+
+    ChunkFile restoring;
+    auto restoreLevelEarly = [&](const std::string& name) -> bool {
+        std::string e2;
+        if (!restoring.read(states.pathFor(name), &e2)) {
+            showError("LoadLevel: Error reading " + name + ".\n" + e2);
+            return false;
+        }
+        ChunkFile::Reader r;
+        if (restoring.get("LAYR", r)) {
+            for (auto* a : {&level.A, &level.FL, &level.E, &level.G, &level.C})
+                for (uint16_t& v : *a) v = r.u16();
+            for (auto* a : {&level.B, &level.D, &level.F, &level.H}) r.bytes(a->data(), a->size());
+        }
+        if (restoring.get("DOOR", r)) {
+            std::vector<Doors::Saved> st(r.u16());
+            for (auto& d : st) {
+                d.state = r.u8();
+                d.width = r.f64();
+            }
+            doors.restoreState(st);
+        }
+        return true;
+    };
+
+    auto restoreLevelLate = [&]() {
+        ChunkFile::Reader r;
+        if (restoring.get("SVAR", r)) {
+            std::vector<int32_t> v5(r.u16());
+            for (int32_t& v : v5) v = r.i32();
+            std::vector<int32_t> v6(r.u16());
+            for (int32_t& v : v6) v = r.i32();
+            scripts.restoreLevel(v5, v6);
+        }
+        if (restoring.get("LITE", r)) {
+            renderer.setLightType(r.i32());
+            const int vd = r.i32();
+            renderer.setViewTarget(r.i32());
+            renderer.setViewDist(vd);
+            renderer.setOutdoor(r.u8() == 0);
+        }
+        if (restoring.get("EVNT", r)) {
+            events.clearAll();
+            hud.eventsCleared();
+            const int used = r.i32();
+            const int n = r.u16();
+            for (int k = 0; k < n && r.ok; ++k) {
+                const int i = r.u16();
+                const int id = r.u16();
+                Event tmp;
+                tmp.kind = r.i32();
+                tmp.count = r.i32();
+                tmp.v09 = r.i32();
+                tmp.v0D = r.i32();
+                tmp.v11 = r.i32();
+                tmp.v15 = r.i32();
+                if (i < 0 || i >= EventTable::kMax) continue;
+                for (const HandlerEntry& h : kHandlers)
+                    if (h.id == id) tmp.handler = h.fn;
+                Event& e = events.at(i);
+                e = tmp;
+                switch (id) {
+                    case 2:
+                    case 52: e.owner = &scripts; break;
+                    case 6:
+                    case 7: e.owner = doors.eventOwner(events); break;
+                    case 8: hud.adoptTimedEvent(&e, events); break;
+                    case 19:
+                    case 22:
+                    case 51: e.owner = &stats; break;
+                    default: break;
+                }
+            }
+            events.setUsed(used);
+        }
+    };
+
     auto loadMap = [&](const MapInfo& m) -> bool {
+        const bool firstVisit = !states.visitedMap(m.number);
         Level next;
         if (!next.load(lib, m.name, &err)) {
             showError(err);
@@ -228,8 +403,9 @@ int main(int argc, char** argv) {
         events.clearAll();
         hud.eventsCleared();
         scripts.clearCounters();
+        scripts.clearLevelVars();
 
-        if (!scripts.load(lib, m.name, events, true, &err)) {
+        if (!scripts.load(lib, m.name, events, firstVisit, &err)) {
             showError(err);
             return false;
         }
@@ -245,13 +421,16 @@ int main(int argc, char** argv) {
         items.rebuildHeld(cat, sprites);
         objects.load(lib, cat, m.name, level, sprites, &err);
 
+        if (!firstVisit && !restoreLevelEarly(m.name)) return false;
+
         collision.build(level, &doors, &objects);
 
-        items.enterMap(m.number, m.name, lib, cat, sprites, collision, level);
+        items.enterMap(m.number, firstVisit, m.name, lib, cat, sprites, collision, level);
 
         level.setFloorVars(cat, renderer.startflats);
         renderer.setLightType(m.light);
         renderer.setOutdoor(m.outdoor);
+        if (!firstVisit) restoreLevelLate();
         info = &m;
         return true;
     };
@@ -280,6 +459,12 @@ int main(int argc, char** argv) {
         for (int k = 0; k < kMapCount; ++k) {
             i = (i + delta + kMapCount) % kMapCount;
             if (kMaps[i].ax >= 0) {
+
+                if (info) {
+                    items.leaveMap(sprites);
+                    saveLevelState(info->name);
+                    if (info->number >= 0 && info->number < 27) states.visited[info->number] = 1;
+                }
                 enterMap(kMaps[i], kMaps[i].ax, kMaps[i].ay, kMaps[i].adir);
                 return;
             }
@@ -591,6 +776,7 @@ int main(int argc, char** argv) {
 
         stats.newGame(rng);
 
+        states.resetAll(mapNames);
         items.reset();
         scripts.clearVars();
         scripts.clearCounters();
@@ -672,6 +858,10 @@ int main(int argc, char** argv) {
         renderer.setViewTarget(255);
 
         if (dest != 0) {
+            states.forgetOldAreas(cur, mapNames);
+            items.leaveMap(sprites);
+            if (info) saveLevelState(info->name);
+            if (cur >= 0 && cur < 27) states.visited[cur] = 1;
             const MapInfo* to = nullptr;
             for (const MapInfo& mi : kMaps)
                 if (mi.number == dest) to = &mi;

@@ -10,6 +10,7 @@ class EventTable;
 class GameRandom;
 class Items;
 struct Event;
+using EventHandler = void (*)(Event& ev, void* ctx);
 
 struct HudPlayer {
     int form = 0;
@@ -70,6 +71,9 @@ public:
     void selectHand(int value, int& selectedHand);
 
     void eventsCleared() { timedEvent_ = nullptr; }
+
+    static EventHandler timedHandler() { return &Hud::timedTick; }
+    void adoptTimedEvent(Event* e, EventTable& events);
     const std::vector<uint8_t>& screen() const { return back_; }
 
     void blit3D(const std::vector<uint8_t>& view3d, int w, int h);

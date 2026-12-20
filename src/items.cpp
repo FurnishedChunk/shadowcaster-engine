@@ -155,7 +155,7 @@ void Items::rebuildHeld(Catalogs& cat, Sprites& sprites) {
     if (cursor_ >= 0 && items_[cursor_].kind == 5 && items_[cursor_].sprite >= 0) renew(cursor_);
 }
 
-void Items::enterMap(int mapNum, const std::string& levelName, const LibArchive& lib, Catalogs& cat,
+void Items::enterMap(int mapNum, bool firstVisit, const std::string& levelName, const LibArchive& lib, Catalogs& cat,
                      Sprites& sprites, Collision& col, const Level& lv) {
     map_ = mapNum;
     std::vector<int> held;
@@ -165,8 +165,7 @@ void Items::enterMap(int mapNum, const std::string& levelName, const LibArchive&
         for (int v : f) held.push_back(v);
     held.push_back(cursor_);
 
-    if (!visited_.count(mapNum)) {
-        visited_.insert(mapNum);
+    if (firstVisit) {
         std::vector<uint8_t> data;
         if (lib.read(levelName + ".itm", data, nullptr)) {
             const size_t n = data.size() / kItmSize;

@@ -38,7 +38,21 @@ public:
 
     void clearCounters() { counters_.fill(0); }
 
-    void clearVars() { vars_.fill(0); }
+    void clearVars() {
+        vars_.fill(0);
+        d42b4_ = 0;
+    }
+
+    void clearLevelVars() {
+        d42b4_ = 0;
+        for (int i = 0; i <= 18; ++i) vars_[i] = 0;
+    }
+
+    void saveLevel(std::vector<int32_t>& v5, std::vector<int32_t>& v6) const;
+    void restoreLevel(const std::vector<int32_t>& v5, const std::vector<int32_t>& v6);
+
+    static void (*scriptHandler())(Event&, void*) { return &Scripts::eventHandler; }
+    static void (*counterHandlerFn())(Event&, void*) { return &Scripts::counterHandler; }
 
     int32_t get(int n) const;
     void set(int n, int32_t v);
@@ -54,5 +68,6 @@ private:
     std::vector<Script> list_;
     std::array<int32_t, 59> vars_{};
     std::array<int32_t, 5> counters_{};
+    int32_t d42b4_ = 0;
     EventTable* events_ = nullptr;
 };

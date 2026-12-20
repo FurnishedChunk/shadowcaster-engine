@@ -29,6 +29,10 @@ public:
 
     int used() const { return used_; }
 
+    Event& at(int i) { return ev_[i]; }
+    const Event& at(int i) const { return ev_[i]; }
+    void setUsed(int n) { used_ = n; }
+
 private:
     std::array<Event, kMax> ev_{};
     int used_ = 0;

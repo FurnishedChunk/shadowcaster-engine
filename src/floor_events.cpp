@@ -103,3 +103,6 @@ void FloorEvents::onEnterCell() {
     }
 
 }
+
+EventHandler mudHandler() { return mudTick; }
+EventHandler lavaHandler() { return lavaTick; }

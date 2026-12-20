@@ -60,7 +60,6 @@ public:
 
     void reset() {
         items_.clear();
-        visited_.clear();
         for (auto& f : inv_) for (int& v : f) v = -1;
         for (auto& f : hands_) for (int& v : f) v = -1;
         cursor_ = -1;
@@ -73,8 +72,9 @@ public:
     void leaveMap(const Sprites& sprites);
 
     void rebuildHeld(Catalogs& cat, Sprites& sprites);
-    void enterMap(int mapNum, const std::string& levelName, const LibArchive& lib, Catalogs& cat, Sprites& sprites,
-                  Collision& col, const Level& lv);
+
+    void enterMap(int mapNum, bool firstVisit, const std::string& levelName, const LibArchive& lib, Catalogs& cat,
+                  Sprites& sprites, Collision& col, const Level& lv);
 
     struct PickResult { bool reached = false; bool took = false; };
     PickResult pickUp(int item, int playerCellX, int playerCellY, Sprites& sprites, Collision& col);
@@ -114,7 +114,6 @@ public:
 private:
     std::vector<ItemType> types_;
     std::vector<Item> items_;
-    std::set<int> visited_;
     int cursor_ = -1;
     int itemStart_ = 0;
     int inv_[7][8];

@@ -163,3 +163,24 @@ int Doors::findByEditor(int id) const {
     std::fprintf(stderr, "%s\n", buf);
     std::exit(1);
 }
+
+std::vector<Doors::Saved> Doors::saveState() const {
+    std::vector<Saved> v;
+    for (const Door& d : list_) v.push_back({d.state, d.width});
+    return v;
+}
+
+void Doors::restoreState(const std::vector<Saved>& s) {
+    for (size_t i = 0; i < list_.size() && i < s.size(); ++i) {
+        list_[i].state = s[i].state;
+        list_[i].width = s[i].width;
+    }
+}
+
+EventHandler Doors::openHandler() { return openTick; }
+EventHandler Doors::closeHandler() { return closeTick; }
+
+void* Doors::eventOwner(EventTable& events) {
+    g_ctx = {this, &events};
+    return &g_ctx;
+}

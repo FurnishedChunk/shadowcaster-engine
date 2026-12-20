@@ -21,3 +21,6 @@ struct FloorEvents {
 
     void onEnterCell();
 };
+
+EventHandler mudHandler();
+EventHandler lavaHandler();

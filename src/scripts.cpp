@@ -212,3 +212,18 @@ void Scripts::counterHandler(Event& e, void* ) {
     const int n = e.v15;
     if (n >= 1 && n <= 5) ++s->counters_[n - 1];
 }
+
+void Scripts::saveLevel(std::vector<int32_t>& v5, std::vector<int32_t>& v6) const {
+    v5.clear();
+    v5.push_back(d42b4_);
+    for (int i = 0; i <= 18; ++i) v5.push_back(vars_[i]);
+    v6.assign(counters_.begin(), counters_.end());
+}
+
+void Scripts::restoreLevel(const std::vector<int32_t>& v5, const std::vector<int32_t>& v6) {
+    if (v5.size() >= 20) {
+        d42b4_ = v5[0];
+        for (int i = 0; i <= 18; ++i) vars_[i] = v5[1 + i];
+    }
+    for (size_t i = 0; i < counters_.size() && i < v6.size(); ++i) counters_[i] = v6[i];
+}

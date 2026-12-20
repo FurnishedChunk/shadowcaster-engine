@@ -8,6 +8,8 @@ class LibArchive;
 class Catalogs;
 class EventTable;
 class Collision;
+struct Event;
+using EventHandler = void (*)(Event& ev, void* ctx);
 struct Level;
 struct Player;
 
@@ -46,6 +48,17 @@ public:
 
     bool startOpen(int idx, EventTable& events, const char** message);
     bool startClose(int idx, EventTable& events);
+
+    struct Saved {
+        uint8_t state;
+        double width;
+    };
+    std::vector<Saved> saveState() const;
+    void restoreState(const std::vector<Saved>& s);
+
+    static EventHandler openHandler();
+    static EventHandler closeHandler();
+    void* eventOwner(EventTable& events);
 
 private:
     std::vector<Door> list_;
