@@ -67,6 +67,7 @@ void Player::stateTick(const Level& lv) {
         shakeY = swayY * 2048;
     } else if (state == 0x40) {
 
+        if (onWater) onWater(onStepCtx);
         shakeStep(kShakeB);
         vertical(lv);
 
@@ -108,9 +109,13 @@ void Player::setState40() {
 }
 
 void Player::enterMap(int mapNumber) {
-    if (mapNumber == 3 || mapNumber == 5 || mapNumber == 17 || mapNumber == 19 || mapNumber == 23) {
+
+    if (mapNumber == 3 || mapNumber == 5 || mapNumber == 17 || mapNumber == 19 || mapNumber == 23 ||
+        (mapNumber == 25 && state == 0x40)) {
         setState40();
+        inWater = 1;
     } else {
+        inWater = 0;
         setState2();
     }
     prevFloorType = 0;
@@ -122,8 +127,12 @@ void Player::perFrame(const Level& lv) {
     if (ft == prevFloorType) return;
     prevFloorType = ft;
     if (state == 2 || state == 8) {
-        if (ft == 3 || ft == 7 || ft == 8) setState8();
-        else setState2();
+        if (ft == 3 || ft == 7 || ft == 8) {
+            setState8();
+            if (onWater) onWater(onStepCtx);
+        } else {
+            setState2();
+        }
     }
 }
 
@@ -146,11 +155,11 @@ bool Player::slide(const Level& lv, int32_t dx, int32_t dy, int32_t dz) {
     return false;
 }
 
-bool Player::step(const Level& lv, int dir256, int32_t spd) {
+bool Player::step(const Level& lv, int dir256, int32_t spd, int32_t dz) {
     const int32_t dx = mul16(spd, cos256(dir256));
     const int32_t dy = -mul16(spd, sin256(dir256));
     const int32_t ox = x, oy = y, oz = z;
-    if (!slide(lv, dx, dy, 0)) return false;
+    if (!slide(lv, dx, dy, dz)) return false;
 
     if (!noclip) {
         const int top = (z >> 16) + boxH;

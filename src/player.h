@@ -43,16 +43,20 @@ struct Player {
     void (*onStep)(void* ctx) = nullptr;
     void* onStepCtx = nullptr;
 
+    void (*onWater)(void* ctx) = nullptr;
+    uint8_t inWater = 0;
+
     void placeAtCell(const Level& lv, int cellX, int cellY, int dir256);
     void enterMap(int mapNumber);
     void tick(const Level& lv);
     void perFrame(const Level& lv);
     void setState2();
-
-private:
     void setState8();
     void setState40();
-    bool step(const Level& lv, int dir256, int32_t spd);
+
+    bool step(const Level& lv, int dir256, int32_t spd, int32_t dz = 0);
+
+private:
     bool slide(const Level& lv, int32_t dx, int32_t dy, int32_t dz);
     bool fits(const Level& lv, int32_t X, int32_t Y, int32_t Z) const;
     void vertical(const Level& lv);

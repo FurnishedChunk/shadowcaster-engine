@@ -79,6 +79,7 @@ public:
     void blit3D(const std::vector<uint8_t>& view3d, int w, int h);
     void drawPicAt(int num, int x, int y) { drawPic(num, x, y, false); }
     void drawGroupNow(int g, const HudPlayer& p);
+    void drawGemNow(const HudPlayer& p) { drawGem(p); }
 
     void redrawPageAfterLoading();
     int step() const { return step_; }
@@ -93,6 +94,8 @@ public:
     void setOnQuit(std::function<void()> f) { onQuit_ = std::move(f); }
 
     void setOnOpenOptions(std::function<void()> f) { onOpenOptions_ = std::move(f); }
+
+    void setOnUp(std::function<void()> f) { onUp_ = std::move(f); }
 
     void openOptions(const std::function<const std::vector<uint8_t>&()>& renderThumb, int v20Sum);
 
@@ -121,6 +124,7 @@ private:
     enum Act {
         kNone, kViewSize, kHand, kFaceToggle, kUse3D, kBar, kSlot, kHandSwap, kEat,
         kOptions,
+        kUp,
         kOptSound, kOptMusic, kOptReturn, kOptQuit, kOptNewGame, kOptDiff, kOptDiffPick
     };
     struct Button {
@@ -201,7 +205,7 @@ private:
     int cursorPic_ = -1, lastRegion_ = -1;
     Items* items_ = nullptr;
     std::function<void(int, int)> onEat_;
-    std::function<void()> onNewGame_, onQuit_, onOpenOptions_;
+    std::function<void()> onNewGame_, onQuit_, onOpenOptions_, onUp_;
     int option_ = -1, savShaded_ = -1, retShaded_ = -1;
     bool gameRunning_ = true, viewShown_ = true;
     int prevPage_ = 1;

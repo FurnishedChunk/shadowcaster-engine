@@ -2,6 +2,7 @@
 
 #include "level.h"
 #include "player.h"
+#include "stats.h"
 
 namespace {
 bool in(int a, int lo, int hi) { return a >= lo && a <= hi; }
@@ -67,6 +68,40 @@ void lavaTick(Event& e, void* ctx) {
 
 }
 
+void waterTick(Event& e, void* ctx) {
+    FloorEvents& f = *static_cast<FloorEvents*>(ctx);
+    Player& p = *f.player;
+    const int t = f.level->floorType(p.x >> 22, p.y >> 22);
+
+    const uint8_t before = f.waterCount++;
+    const uint8_t after = f.waterCount;
+
+    bool turn;
+    if (p.state == 0x40) turn = after > 16;
+    else if (flyingState(p)) turn = false;
+    else turn = before > 32;
+
+    if (turn && f.stats) {
+        PlayerStats& s = *f.stats;
+        if ((t == 3 && s.form == 1) || t == 8 || t == 7 || p.state == 0x40) {
+            static const int kDamage[7] = {1, 3, 1, 1, 0, 1, 2};
+            PlayerStats::Form& c = s.f[s.form];
+            if (c.health > 0) c.health -= kDamage[s.form];
+            f.waterCount = 0;
+
+        }
+        s.syncPercent();
+
+    }
+
+    if (p.state != 0x40 && p.state != 8 && t != 3 && t != 7 && t != 8) {
+        f.events->release(&e);
+        f.water = 0;
+    }
+
+    ++e.count;
+}
+
 void createMud(FloorEvents& f) {
     if (f.mud != 0) return;
     Event* e = f.events->acquire();
@@ -92,6 +127,26 @@ void createLava(FloorEvents& f) {
 }
 }
 
+void FloorEvents::createWater() {
+    if (water != 0) return;
+
+    water = 1;
+    Event* e = events->acquire();
+    if (!e) return;
+    e->kind = 1;
+    e->count = 0;
+    e->v09 = 0;
+    e->v0D = 0;
+    e->handler = waterTick;
+}
+
+void FloorEvents::removeWaterEvents() {
+    for (int i = 0; i < EventTable::kMax; ++i) {
+        Event& e = events->at(i);
+        if (e.kind != 0 && e.handler == waterTick) events->release(&e);
+    }
+}
+
 void FloorEvents::onEnterCell() {
 
     if (flyingState(*player)) return;
@@ -100,9 +155,12 @@ void FloorEvents::onEnterCell() {
         createLava(*this);
     } else if (in(a, 0x3E, 0x40)) {
         createMud(*this);
+    } else if (in(a, 0x41, 0x43)) {
+        createWater();
     }
 
 }
 
 EventHandler mudHandler() { return mudTick; }
 EventHandler lavaHandler() { return lavaTick; }
+EventHandler waterHandler() { return waterTick; }

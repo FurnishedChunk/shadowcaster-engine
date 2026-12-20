@@ -236,7 +236,9 @@ int main(int argc, char** argv) {
     floorEvents.player = &player;
     floorEvents.level = &level;
     floorEvents.events = &events;
+    floorEvents.stats = &stats;
     player.onStep = [](void* ctx) { static_cast<FloorEvents*>(ctx)->onEnterCell(); };
+    player.onWater = [](void* ctx) { static_cast<FloorEvents*>(ctx)->createWater(); };
     player.onStepCtx = &floorEvents;
 
     struct HandlerEntry {
@@ -246,7 +248,8 @@ int main(int argc, char** argv) {
     const HandlerEntry kHandlers[] = {
         {2, Scripts::counterHandlerFn()}, {6, Doors::openHandler()},       {7, Doors::closeHandler()},
         {8, Hud::timedHandler()},         {19, PlayerStats::healthHandler()}, {22, PlayerStats::powerHandler()},
-        {47, mudHandler()},               {49, lavaHandler()},             {51, PlayerStats::lightHandler()},
+        {47, mudHandler()},               {49, lavaHandler()},             {50, waterHandler()},
+        {51, PlayerStats::lightHandler()},
         {52, Scripts::scriptHandler()},
     };
     auto handlerId = [&](EventHandler fn) -> int {
@@ -811,6 +814,17 @@ int main(int argc, char** argv) {
             sum);
     };
 
+    auto saveCurrentMap = [&](int cur) {
+        states.forgetOldAreas(cur, mapNames);
+        items.leaveMap(sprites);
+        if (info) saveLevelState(info->name);
+        if (cur >= 0 && cur < 27) states.visited[cur] = 1;
+    };
+    auto findMap = [&](int number) -> const MapInfo* {
+        for (const MapInfo& mi : kMaps)
+            if (mi.number == number) return &mi;
+        return nullptr;
+    };
     auto scriptEnter = [&](int cx, int cy, int dir, int dest) {
 
         items.var79 = 0;
@@ -858,13 +872,8 @@ int main(int argc, char** argv) {
         renderer.setViewTarget(255);
 
         if (dest != 0) {
-            states.forgetOldAreas(cur, mapNames);
-            items.leaveMap(sprites);
-            if (info) saveLevelState(info->name);
-            if (cur >= 0 && cur < 27) states.visited[cur] = 1;
-            const MapInfo* to = nullptr;
-            for (const MapInfo& mi : kMaps)
-                if (mi.number == dest) to = &mi;
+            saveCurrentMap(cur);
+            const MapInfo* to = findMap(dest);
             if (!to || !loadMap(*to)) {
                 running = false;
                 return;
@@ -900,6 +909,109 @@ int main(int argc, char** argv) {
         } else {
             events.run(&floorEvents);
         }
+    };
+
+    auto moveToMap = [&](int dest) -> bool {
+        const int cur = sg.v62;
+        saveCurrentMap(cur);
+        const MapInfo* to = findMap(dest);
+        if (!to) {
+            showError("Map number " + std::to_string(dest) + " is not in this game.");
+            running = false;
+            return false;
+        }
+        if (!loadMap(*to)) {
+            running = false;
+            return false;
+        }
+        sg.v62 = dest;
+
+        player.x = (((player.x >> 22) * 64) + 32) << 16;
+        player.y = (((player.y >> 22) * 64) + 32) << 16;
+        return true;
+    };
+
+    auto moveDown = [&]() {
+        player.speed = 0;
+
+        const int32_t fl = level.floorHeight(player.x, player.y);
+        while ((player.z >> 16) > (fl >> 16)) player.z -= 0x10000;
+        floorEvents.removeWaterEvents();
+        const int eyeBefore = player.eye;
+        if (!moveToMap(sg.v62 + 1)) return;
+        player.z = level.floorHeight(player.x, player.y) + (eyeBefore << 16);
+        player.setState40();
+        player.state = 0x40;
+        renderer.setOutdoor(false);
+        player.inWater = 1;
+
+        renderer.setViewTarget(255);
+        floorEvents.water = 0;
+    };
+
+    bool warnedSurfaceForm = false;
+    auto moveUp = [&]() {
+        if (sg.v90 & (2 << stats.form)) {
+            if (useHud) hud.message("You may not surface in this form.", 1, events);
+            return;
+        }
+
+        const int c = level.c(player.x >> 22, player.y >> 22);
+        bool ok = c == 13;
+        for (const char* nm : {"fanim_water", "fanim_bile", "fanim_newblood", "fanim_blood"}) {
+            const int idx = cat.find(nm);
+            if (idx < 0) continue;
+            const int k = idx - renderer.startflats;
+            if (c >= k && c <= k + 2) ok = true;
+        }
+        if (!ok) return;
+        if (stats.form == 3 || stats.form == 5) {
+
+            if (!warnedSurfaceForm) std::fprintf(stderr, "surfacing in form %d is not implemented yet\n", stats.form);
+            warnedSurfaceForm = true;
+            return;
+        }
+
+        const int32_t ce = level.ceilingHeight(player.x, player.y);
+        while ((player.z >> 16) < (ce >> 16) - 4) player.z += 0x10000;
+        floorEvents.removeWaterEvents();
+        if (!moveToMap(sg.v62 - 1)) return;
+        player.z = level.floorHeight(player.x, player.y);
+        player.setState8();
+        player.inWater = 0;
+
+        floorEvents.water = 0;
+    };
+
+    auto canDive = [&]() {
+        const int cx = player.x >> 22, cy = player.y >> 22;
+        if (level.floorType(cx, cy) != 3) return false;
+        return sg.v62 != 2 || level.b(cx, cy) == 0xAC;
+    };
+
+    auto heightKey = [&](int v) {
+        const int st = player.state;
+        if (st != 0x40 && st != 8 && st != 0x10 && st != 0x80) return;
+        const int32_t fl = level.floorHeight(player.x, player.y);
+        const int32_t ce = level.ceilingHeight(player.x, player.y);
+        int32_t unit = ce - fl;
+        if (hud.page() == 1) unit /= 11;
+        else if (hud.page() == 2) unit /= 13;
+        if (v == 1) {
+            if (player.z + unit < ce - 0xC6C00 - (player.eye << 16) && st != 8) {
+                if (player.step(level, 0, 0, unit)) sg.v85 += unit;
+            } else if (st == 0x40) {
+                moveUp();
+            }
+        } else {
+            if (player.z - unit > fl + static_cast<int16_t>(player.boxH)) {
+                if (player.step(level, 0, 0, -unit)) sg.v85 -= unit;
+            } else if (player.state == 8 && canDive()) {
+                moveDown();
+            }
+        }
+
+        if (useHud) hud.drawGemNow(makeHudPlayer());
     };
 
     scripts.readVar = [&](int n) -> int32_t {
@@ -1008,6 +1120,7 @@ int main(int argc, char** argv) {
         hud.setOnNewGame(newGame);
         hud.setOnQuit([&]() { running = false; });
         hud.setOnOpenOptions(openOptions);
+        hud.setOnUp(moveUp);
     }
     while (running) {
         SDL_Event ev;
@@ -1082,6 +1195,11 @@ int main(int argc, char** argv) {
                     if (sc == SDL_SCANCODE_F4) hud.selectHand(2, selectedHand);
                     if (sc == SDL_SCANCODE_F5) hud.selectHand(3, selectedHand);
                     if (sc == SDL_SCANCODE_F6) hud.selectHand(4, selectedHand);
+
+                    const SDL_Keycode k = ev.key.keysym.sym;
+                    const bool shift = (mod & KMOD_SHIFT) != 0;
+                    if (k == SDLK_EQUALS || k == SDLK_PLUS || k == SDLK_KP_PLUS) heightKey(1);
+                    if ((k == SDLK_MINUS && !shift) || k == SDLK_KP_MINUS) heightKey(2);
                 }
             }
             if (ev.type == SDL_MOUSEBUTTONDOWN && !menu.isOpen() &&
@@ -1134,7 +1252,7 @@ int main(int argc, char** argv) {
         anim.writeTables();
 
         bool keepZ = false;
-        if (!info->outdoor) {
+        if (!renderer.outdoor()) {
             const int32_t ceilZ = level.ceilingHeight(player.x, player.y);
             if (player.z + player.shakeZ + (player.eye << 16) >= ceilZ - 0xC6C00) {
                 player.z = ceilZ - 0xC6C00 - (player.eye << 16);

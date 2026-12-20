@@ -212,7 +212,7 @@ void Hud::setupGroups() {
 
     Group& g1 = groups_[1];
     g1.x0 = 0, g1.y0 = 0, g1.x1 = 223, g1.y1 = 14;
-    g1.b = {btn(0, 0, 7, 14, -1, kNone, kNone),        btn(217, 0, 224, 14, -1, kNone, kNone),
+    g1.b = {btn(0, 0, 7, 14, -1, kUp, kUp),            btn(217, 0, 224, 14, -1, kUp, kUp),
             btn(100, 3, 123, 11, 0, kNone, kNone),     btn(17, 5, 74, 9, -1, kBar, kBar),
             btn(149, 5, 206, 9, -2, kBar, kBar),       btn(17, 5, 74, 11, -1, kBar, kBar),
             btn(149, 5, 206, 11, -2, kBar, kBar)};
@@ -277,7 +277,7 @@ void Hud::setupGroups() {
 
     Group& g13 = groups_[13];
     g13.x0 = 248, g13.y0 = 0, g13.x1 = 257, g13.y1 = 199;
-    g13.b = {btn(248, 0, 256, 14, -1, kViewSize, kViewSize), btn(250, 16, 256, 30, -1, kNone, kNone),
+    g13.b = {btn(248, 0, 256, 14, -1, kViewSize, kViewSize), btn(250, 16, 256, 30, -1, kUp, kUp),
              btn(248, 0, 256, 199, 1, kNone, kNone)};
 }
 
@@ -428,6 +428,9 @@ bool Hud::click(int x, int y, int button, int& selectedHand, EventTable& events)
                     break;
                 case kOptions:
                     if (onOpenOptions_) onOpenOptions_();
+                    break;
+                case kUp:
+                    if (onUp_) onUp_();
                     break;
                 case kOptSound:
                     if (diffOpen_) break;
