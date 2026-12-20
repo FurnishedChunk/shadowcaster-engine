@@ -20,6 +20,12 @@ const double kExpCoef[7] = {37.5, 25, 50, 62.5, 75, 100, 125};
 const int kStrength[7] = {2, 4, 1, 0, 2, 6, 12};
 const int kDefense[7] = {3, 6, 5, 1, 1, 7, 15};
 const int kAc[7] = {3, 5, 2, 1, 1, 6, 7};
+
+const uint8_t kBaseDefense[7][10] = {
+    {3, 3, 3, 3, 3, 3, 3, 3, 3, 3},           {5, 3, 3, 2, 1, 3, 1, 4, 1, 3},
+    {4, 4, 4, 5, 6, 4, 4, 4, 1, 4},           {6, 6, 3, 8, 6, 5, 8, 6, 6, 6},
+    {5, 1, 6, 3, 3, 3, 2, 3, 6, 3},           {1, 8, 4, 5, 5, 5, 7, 4, 2, 5},
+    {15, 15, 15, 15, 15, 15, 15, 15, 15, 15}};
 const int kUnused08[7] = {50, 100, 75, 40, 60, 75, 25};
 const int kMorphCost[7] = {0, 1, 1, 1, 2, 4, 6};
 const int kMorphDrain[7] = {0, 1, 2, 3, 2, 5, 8};
@@ -63,6 +69,7 @@ void PlayerStats::newGame(GameRandom& rng) {
         x.defense = kDefense[n];
         x.v20 = 0;
 
+        for (int k = 0; k < 10; ++k) x.baseDefense[k] = kBaseDefense[n][k];
         canMorph[n] = n == 0;
     }
     maxPower = f[0].level * 25;
@@ -258,6 +265,17 @@ void PlayerStats::healthEvent(Event& e, void* ) {
         if (h) h->markGroup(3);
         s->events_->release(&e);
     }
+}
+
+void PlayerStats::enterByScript() {
+    skillFlags &= 0xFE;
+
+    const int n = form >= 0 && form < 7 ? form : 0;
+    for (int k = 0; k < 10; ++k) f[2].baseDefense[k] = kBaseDefense[n][k];
+    f[2].defense = kDefense[n];
+    flag674CC = 0;
+    cat674CD = 0;
+    light = false;
 }
 
 void PlayerStats::allowMorph(int n) {

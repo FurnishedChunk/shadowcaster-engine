@@ -72,6 +72,13 @@ public:
     void eventsCleared() { timedEvent_ = nullptr; }
     const std::vector<uint8_t>& screen() const { return back_; }
 
+    void blit3D(const std::vector<uint8_t>& view3d, int w, int h);
+    void drawPicAt(int num, int x, int y) { drawPic(num, x, y, false); }
+    void drawGroupNow(int g, const HudPlayer& p);
+
+    void redrawPageAfterLoading();
+    int step() const { return step_; }
+
     int renderW() const { return renderW_; }
     int renderH() const { return renderH_; }
 

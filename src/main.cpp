@@ -199,7 +199,6 @@ int main(int argc, char** argv) {
         int32_t v62 = 0;
         int32_t v65 = 0;
         int32_t v66 = 0;
-        int32_t v78 = 0;
         int32_t v81 = 0;
         int32_t v82 = 0;
         int32_t v85 = 0;
@@ -220,11 +219,7 @@ int main(int argc, char** argv) {
     player.onStep = [](void* ctx) { static_cast<FloorEvents*>(ctx)->onEnterCell(); };
     player.onStepCtx = &floorEvents;
 
-    auto enterMap = [&](const MapInfo& m, int sx, int sy, int sdir) -> bool {
-
-        renderer.setViewTarget(1);
-
-        renderer.setViewTarget(255);
+    auto loadMap = [&](const MapInfo& m) -> bool {
         Level next;
         if (!next.load(lib, m.name, &err)) {
             showError(err);
@@ -253,19 +248,24 @@ int main(int argc, char** argv) {
         collision.build(level, &doors, &objects);
 
         items.enterMap(m.number, m.name, lib, cat, sprites, collision, level);
-        stats.enterMap();
 
         level.setFloorVars(cat, renderer.startflats);
         renderer.setLightType(m.light);
         renderer.setOutdoor(m.outdoor);
         info = &m;
+        return true;
+    };
+
+    auto enterMap = [&](const MapInfo& m, int sx, int sy, int sdir) -> bool {
+        renderer.setViewTarget(1);
+        renderer.setViewTarget(255);
+        if (!loadMap(m)) return false;
         player.placeAtCell(level, sx, sy, sdir);
 
         items.var79 = 0;
         sg.v60 = static_cast<int32_t>(player.x >> 22);
         sg.v61 = static_cast<int32_t>(player.y >> 22);
         sg.v62 = m.number;
-        sg.v78 = 0;
         sg.v85 = static_cast<int32_t>(player.z >> 16);
         player.enterMap(m.number);
         player.perFrame(level);
@@ -469,6 +469,115 @@ int main(int argc, char** argv) {
         }
     };
     std::vector<uint8_t> shown;
+
+    auto makeHudPlayer = [&]() {
+        HudPlayer hp;
+        hp.form = stats.form;
+        hp.health = stats.f[stats.form].health;
+        hp.maxHealth = stats.f[stats.form].maxHealth;
+        hp.power = stats.power;
+        hp.maxPower = stats.maxPower;
+        hp.value20 = stats.f[stats.form].v20;
+        for (int n = 0; n < 7; ++n) hp.canMorph[n] = stats.canMorph[n];
+        hp.angle8 = (player.angle >> 8) & 255;
+        hp.eyeZ = player.z + player.shakeZ + (player.eye << 16);
+        const int ci = ((player.x >> 22) + (player.y >> 22) * 32) & 1023;
+        hp.cellB = level.B[ci];
+        hp.cellD = level.D[ci];
+        hp.selectedHand = selectedHand;
+        return hp;
+    };
+
+    std::array<uint8_t, 768> dac{};
+    std::array<uint8_t, 768> basePal{};
+    {
+        const std::vector<uint8_t>* p = cat.get(cat.find("palette"));
+        if (p)
+            for (int i = 0; i < 768 && i < static_cast<int>(p->size()); ++i) basePal[i] = (*p)[i];
+        dac = basePal;
+    }
+    struct Fader {
+        int mode = 0;
+        int n = 1;
+        int cur = 0;
+        std::array<uint8_t, 768> target{};
+    } fader;
+    auto fadeIn = [&](int n, const uint8_t* tgt) {
+        std::copy(tgt, tgt + 768, fader.target.begin());
+        fader.mode = 1, fader.n = n, fader.cur = 0;
+    };
+    auto fadeOut = [&](int n) {
+        fader.target = dac;
+        fader.mode = 2, fader.n = n, fader.cur = n;
+    };
+
+    int pendingTicks = 0;
+    auto interrupt = [&]() {
+
+        if (fader.mode == 1 || fader.mode == 2) {
+            std::array<uint8_t, 768> t{};
+            for (int i = 0; i < 768; ++i) t[i] = static_cast<uint8_t>(fader.target[i] * fader.cur / fader.n);
+            if (fader.mode == 1) {
+                if (++fader.cur > fader.n) fader.mode = 0;
+            } else {
+                if (--fader.cur <= 0) fader.mode = 0;
+            }
+            dac = t;
+        }
+
+        renderer.stepViewDist();
+        ++pendingTicks;
+    };
+
+    auto pumpInterrupts = [&]() {
+        const Uint64 now = SDL_GetPerformanceCounter();
+        acc += (now - last) * 1000.0 / SDL_GetPerformanceFrequency();
+        last = now;
+        if (acc > 5000) acc = 5000;
+        while (acc >= tickMs) {
+            acc -= tickMs;
+            interrupt();
+        }
+    };
+
+    std::vector<uint8_t> front(static_cast<size_t>(SW) * SH, 0);
+    auto present = [&](const std::vector<uint8_t>& px, bool cursorToo) {
+        front = px;
+        if (useHud && cursorToo) {
+            int mx = 0, my = 0, sx = 0, sy = 0;
+            SDL_GetMouseState(&mx, &my);
+            toScreen(mx, my, sx, sy);
+            if (!menu.isOpen()) hud.drawCursor(front, sx, sy);
+        }
+        for (size_t i = 0; i < front.size() && i * 3 + 2 < rgb.size(); ++i) {
+            const uint8_t* c = &dac[front[i] * 3];
+            rgb[i * 3 + 0] = static_cast<uint8_t>(c[0] * 255 / 63);
+            rgb[i * 3 + 1] = static_cast<uint8_t>(c[1] * 255 / 63);
+            rgb[i * 3 + 2] = static_cast<uint8_t>(c[2] * 255 / 63);
+        }
+        menu.draw(rgb, SW, SH);
+        SDL_UpdateTexture(tex, nullptr, rgb.data(), SW * 3);
+        SDL_RenderClear(sdl);
+        SDL_RenderCopy(sdl, tex, nullptr, nullptr);
+        SDL_RenderPresent(sdl);
+    };
+
+    auto drainInput = [&]() {
+        SDL_Event e;
+        while (SDL_PollEvent(&e))
+            if (e.type == SDL_QUIT) running = false;
+    };
+
+    auto waitWhile = [&](const std::function<bool()>& cond, const std::function<void()>& draw) {
+        while (running) {
+            pumpInterrupts();
+            if (!cond()) break;
+            if (draw) draw();
+            else present(front, false);
+            drainInput();
+            SDL_Delay(1);
+        }
+    };
     if (useHud) {
         hud.setItems(&items);
 
@@ -494,6 +603,8 @@ int main(int argc, char** argv) {
         for (const MapInfo& m : kMaps)
             if (m.number == 1) start = &m;
         if (start) enterMap(*start, 1, 6, 0);
+
+        events.run(&floorEvents);
         renderer.setViewTarget(255);
         renderer.setViewDist(0);
         player.setState2();
@@ -514,6 +625,93 @@ int main(int argc, char** argv) {
             sum);
     };
 
+    auto scriptEnter = [&](int cx, int cy, int dir, int dest) {
+
+        items.var79 = 0;
+        player.speed = 0;
+        player.fwd = player.back = player.strafeL = player.strafeR = player.turnL = player.turnR = false;
+        player.jump = 0;
+        player.airborne = false;
+
+        renderer.setViewTarget(1);
+        if (useHud) hud.message("", 2, events);
+        const View waitView = makeView();
+        waitWhile([&]() { return renderer.viewDist() > 1; },
+                  [&]() {
+                      anim.writeTables();
+                      renderer.render(level, anim, waitView);
+                      if (useHud) {
+                          hud.blit3D(renderer.pixels(), renderer.width(), renderer.height());
+                          present(hud.screen(), true);
+                      } else {
+                          present(renderer.pixels(), true);
+                      }
+                  });
+
+        const int cur = sg.v62;
+        const bool loading = useHud && (dest != 0 || cur == 1);
+        const bool keep = (dest == 0 && cur == 1) || (dest == 7 && (cur == 6 || cur == 13 || cur == 15 || cur == 18));
+        if (loading) {
+            fadeOut(35);
+            const int sp = cat.find("shadowpage");
+            if (sp >= 0) hud.drawPicAt(sp, 0, 0);
+            waitWhile([&]() { return fader.mode != 0; }, nullptr);
+            present(hud.screen(), false);
+            const std::vector<uint8_t>* palData = sp >= 0 ? cat.get(sp + 1) : nullptr;
+            if (palData && palData->size() >= 768) {
+                fadeIn(35, palData->data());
+                waitWhile([&]() { return fader.mode != 0; }, nullptr);
+            }
+        }
+
+        player.x = (cx * 64 + 32) << 16;
+        player.y = (cy * 64 + 32) << 16;
+        if (dir < 256) player.angle = dir * 256;
+        sg.v60 = cx;
+        sg.v61 = cy;
+        renderer.setViewTarget(255);
+
+        if (dest != 0) {
+            const MapInfo* to = nullptr;
+            for (const MapInfo& mi : kMaps)
+                if (mi.number == dest) to = &mi;
+            if (!to || !loadMap(*to)) {
+                running = false;
+                return;
+            }
+            sg.v62 = dest;
+
+            stats.enterByScript();
+            if (useHud) {
+                const HudPlayer hp = makeHudPlayer();
+                if (hud.page() == 2) {
+                    hud.drawGroupNow(hud.panel() == 1 ? 11 : 10, hp);
+                } else if (hud.page() == 1) {
+                    hud.drawGroupNow(3, hp);
+                    hud.drawGroupNow(2, hp);
+                }
+            }
+        }
+
+        if (!(player.state == 0x40 && sg.v62 == 25)) player.z = level.floorHeight(player.x, player.y);
+
+        sg.v85 = static_cast<int32_t>(player.z >> 16);
+        if (useHud) hud.markGroup(3);
+
+        player.enterMap(sg.v62);
+        drainInput();
+
+        if (loading && !keep) {
+            fadeOut(35);
+            waitWhile([&]() { return fader.mode != 0; }, nullptr);
+            hud.redrawPageAfterLoading();
+            front.assign(front.size(), 0);
+            fadeIn(35, basePal.data());
+        } else {
+            events.run(&floorEvents);
+        }
+    };
+
     scripts.readVar = [&](int n) -> int32_t {
         switch (n) {
             case 60: return sg.v60;
@@ -528,7 +726,7 @@ int main(int argc, char** argv) {
             case 69: return stats.power;
             case 70: return player.state;
             case 72: return stats.form;
-            case 78: return sg.v78;
+            case 78: return stats.cat674CD;
             case 79: return items.var79;
             case 80: return items.var80;
             case 81: return sg.v81;
@@ -558,7 +756,7 @@ int main(int argc, char** argv) {
             case 69: stats.power = v; break;
             case 70: player.state = v; break;
             case 72: stats.form = v; break;
-            case 78: sg.v78 = v; break;
+            case 78: stats.cat674CD = v; break;
             case 79: items.var79 = v; break;
             case 80: items.var80 = v; break;
             case 81: sg.v81 = v; break;
@@ -578,6 +776,9 @@ int main(int argc, char** argv) {
         scripts.command = [&](int cmd, const std::vector<int32_t>& a, Event&) -> bool {
             auto arg = [&](size_t i) -> int32_t { return i < a.size() ? a[i] : 0; };
             switch (cmd) {
+                case 10:
+                    scriptEnter(arg(0), arg(1), arg(2), arg(3));
+                    return true;
                 case 11:
                     renderer.setLightType(arg(0));
                     return true;
@@ -706,14 +907,12 @@ int main(int argc, char** argv) {
                 }
             }
         }
-        const Uint64 now = SDL_GetPerformanceCounter();
-        acc += (now - last) * 1000.0 / SDL_GetPerformanceFrequency();
-        last = now;
-        if (acc > 250) acc = 250;
-        while (acc >= tickMs) {
 
-            renderer.stepViewDist();
-            acc -= tickMs;
+        pumpInterrupts();
+        int ticksNow = pendingTicks;
+        pendingTicks = 0;
+        if (ticksNow > 100) ticksNow = 1;
+        for (; ticksNow > 0 && running; --ticksNow) {
 
             if (useHud && hud.confirmOpen()) continue;
 
@@ -766,40 +965,18 @@ int main(int argc, char** argv) {
         shownH = renderer.height();
         }
 
-        const uint8_t* pal = renderer.palette();
         if (useHud) {
-            HudPlayer hp;
-            hp.form = stats.form;
-            hp.health = stats.f[stats.form].health;
-            hp.maxHealth = stats.f[stats.form].maxHealth;
-            hp.power = stats.power;
-            hp.maxPower = stats.maxPower;
-            hp.value20 = stats.f[stats.form].v20;
-            for (int n = 0; n < 7; ++n) hp.canMorph[n] = stats.canMorph[n];
-            hp.angle8 = (player.angle >> 8) & 255;
-            hp.eyeZ = player.z + player.shakeZ + (player.eye << 16);
-            const int ci = ((player.x >> 22) + (player.y >> 22) * 32) & 1023;
-            hp.cellB = level.B[ci];
-            hp.cellD = level.D[ci];
-            hp.selectedHand = selectedHand;
+            HudPlayer hp = makeHudPlayer();
             if (!hud.confirmOpen()) hud.frame(hp, renderer.pixels(), renderer.width(), renderer.height());
         }
         if (useHud) {
-
             int mx = 0, my = 0, sx = 0, sy = 0;
             SDL_GetMouseState(&mx, &my);
             toScreen(mx, my, sx, sy);
             hud.chooseCursor(hud.region(sx, sy), selectedHand);
-            shown = hud.screen();
-            if (!menu.isOpen()) hud.drawCursor(shown, sx, sy);
         }
-        const auto& px = useHud ? shown : renderer.pixels();
-        for (size_t i = 0; i < px.size(); ++i) std::memcpy(&rgb[i * 3], pal + px[i] * 3, 3);
-        menu.draw(rgb, SW, SH);
-        SDL_UpdateTexture(tex, nullptr, rgb.data(), SW * 3);
-        SDL_RenderClear(sdl);
-        SDL_RenderCopy(sdl, tex, nullptr, nullptr);
-        SDL_RenderPresent(sdl);
+
+        present(useHud ? hud.screen() : renderer.pixels(), true);
 
         if (player.message) {
             shownMessage = player.message;

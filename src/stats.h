@@ -50,6 +50,11 @@ public:
     int32_t lastUse = 0;
 
     void allowMorph(int n);
+
+    void enterByScript();
+    uint8_t skillFlags = 0;
+    uint8_t flag674CC = 0;
+    int32_t cat674CD = 0;
     void attach(Hud* hud, Items* items, EventTable* events, Sprites* sprites, const int* selectedHand) {
         hud_ = hud, items_ = items, events_ = events, sprites_ = sprites, selectedHand_ = selectedHand;
     }
@@ -61,8 +66,6 @@ public:
     void syncPercent();
 
     void tick();
-
-    void enterMap() { light = false; }
 
     bool use(int useType, int x, int y, int selectedHand);
 

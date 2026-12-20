@@ -734,10 +734,7 @@ void Hud::frame(const HudPlayer& p, const std::vector<uint8_t>& view3d, int w, i
     lastAngle_ = p.angle8;
     drawGem(p);
 
-    const int x0 = viewX(), y0 = viewY();
-    for (int r = 0; r < h && y0 + r < kH; ++r)
-        std::copy(view3d.begin() + static_cast<size_t>(r) * w, view3d.begin() + static_cast<size_t>(r + 1) * w,
-                  back_.begin() + (y0 + r) * kW + x0);
+    blit3D(view3d, w, h);
 
     for (int g = 0; g <= 12; ++g)
         if (groups_[g].enabled && groups_[g].dirty) {
@@ -1202,5 +1199,29 @@ void Hud::drawSlotText() {
                 uint8_t& px = back_[Y * kW + X];
                 px = px == 0 ? kSlotColors[k - 1] : 0;
             }
+    }
+}
+
+void Hud::blit3D(const std::vector<uint8_t>& view3d, int w, int h) {
+    const int x0 = viewX(), y0 = viewY();
+    for (int r = 0; r < h && y0 + r < kH; ++r) {
+        if (static_cast<size_t>(r + 1) * w > view3d.size()) break;
+        const int n = std::min(w, kW - x0);
+        std::copy(view3d.begin() + static_cast<size_t>(r) * w, view3d.begin() + static_cast<size_t>(r) * w + n,
+                  back_.begin() + (y0 + r) * kW + x0);
+    }
+}
+
+void Hud::drawGroupNow(int g, const HudPlayer& p) {
+    if (g < 0 || g > 13) return;
+    drawGroup(g, p);
+    if (g != 9) groups_[g].dirty = false;
+}
+
+void Hud::redrawPageAfterLoading() {
+    openPage(page_);
+    if (step_ < 7) {
+        drawPic(backdrop_, 8, 16, false);
+        setView(kViewSizes[step_][0], kViewSizes[step_][1]);
     }
 }
