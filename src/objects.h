@@ -34,6 +34,15 @@ public:
     void startObelisk(int idx, EventTable& events);
     void setEvents(EventTable* ev) { events_ = ev; }
 
+    struct Saved {
+        bool used = false;
+        int pic = 0;
+        int32_t X = 0, Y = 0, Z = 0;
+        uint8_t dirs = 0;
+    };
+    std::vector<Saved> saveState() const;
+    void restoreState(const std::vector<Saved>& s);
+
     static EventHandler obeliskHandler();
     void* eventOwner() { return this; }
 

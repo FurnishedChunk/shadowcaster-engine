@@ -303,6 +303,20 @@ int main(int argc, char** argv) {
         }
         {
             ChunkFile::Writer w;
+            const auto st = objects.saveState();
+            w.u16(static_cast<uint16_t>(st.size()));
+            for (const auto& o : st) {
+                w.u8(o.used ? 1 : 0);
+                w.i32(o.pic);
+                w.i32(o.X);
+                w.i32(o.Y);
+                w.i32(o.Z);
+                w.u8(o.dirs);
+            }
+            cf.put("OBJS", 1, w);
+        }
+        {
+            ChunkFile::Writer w;
             w.i32(events.used());
             int n = 0;
             for (int i = 0; i < EventTable::kMax; ++i)
@@ -346,6 +360,18 @@ int main(int argc, char** argv) {
                 d.width = r.f64();
             }
             doors.restoreState(st);
+        }
+        if (restoring.get("OBJS", r)) {
+            std::vector<Objects::Saved> st(r.u16());
+            for (auto& o : st) {
+                o.used = r.u8() != 0;
+                o.pic = r.i32();
+                o.X = r.i32();
+                o.Y = r.i32();
+                o.Z = r.i32();
+                o.dirs = r.u8();
+            }
+            objects.restoreState(st);
         }
         return true;
     };
@@ -962,6 +988,27 @@ int main(int argc, char** argv) {
         }
     };
 
+    auto enterGameScreen = [&](int s, bool wasMode13) {
+
+        items.var79 = 0;
+        player.lastStepDir = 0;
+
+        if (wasMode13) {
+            fadeOut(35);
+            waitWhile([&]() { return fader.mode != 0; }, nullptr);
+        }
+
+        stats.cat674CD = 0;
+
+        renderer.setLightType(0);
+
+        front.assign(front.size(), 0);
+
+        fadeIn(70, basePal.data());
+
+        if (useHud) hud.enterSteps(s, [&]() { present(hud.screen(), true); });
+    };
+
     auto playInterlude = [&](int n) {
 
         if (n == 6 && useHud) {
@@ -981,10 +1028,7 @@ int main(int argc, char** argv) {
 
         drainInput();
         player.fwd = player.back = player.strafeL = player.strafeR = player.turnL = player.turnR = false;
-        if (useHud) hud.redrawPageAfterLoading();
-        front.assign(front.size(), 0);
-        dac.fill(0);
-        fadeIn(70, basePal.data());
+        enterGameScreen(useHud ? hud.step() : 7, true);
     };
 
     auto drawPlainStep = [&]() {
@@ -1419,6 +1463,8 @@ int main(int argc, char** argv) {
         playMovieFile(opt.movie, opt.movie == "end" || opt.movie == "END");
         running = false;
     }
+
+    if (running) enterGameScreen(useHud ? hud.step() : 7, false);
     while (running) {
         processInput();
 
@@ -1454,6 +1500,8 @@ int main(int argc, char** argv) {
         }
 
         if (running && stats.f[stats.form].health <= 0) die();
+
+        player.lastStepDir = 0;
 
         const bool show3d = !useHud || (hud.viewShown() && !hud.confirmOpen());
         if (show3d) {

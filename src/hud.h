@@ -68,6 +68,8 @@ public:
 
     void toggleForm();
 
+    void enterSteps(int s, const std::function<void()>& show);
+
     void selectHand(int value, int& selectedHand);
 
     void eventsCleared() { timedEvent_ = nullptr; }

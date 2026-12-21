@@ -352,6 +352,29 @@ void Hud::toggleForm() {
     if (groups_[0].enabled) groups_[0].dirty = true;
 }
 
+void Hud::enterSteps(int s, const std::function<void()>& show) {
+
+    step_ = 7;
+    setView(kViewSizes[7][0], kViewSizes[7][1]);
+    openPage(1);
+    if (s == 7) return;
+    if (s == 8) {
+
+        setView(kViewSizes[8][0], kViewSizes[8][1]);
+        toggleForm();
+        return;
+    }
+
+    step_ = 7;
+    while (step_ != s && step_ >= 0) {
+        if (show) show();
+        drawPic(backdrop_, 8, 16, false);
+        setView(kViewSizes[step_][0], kViewSizes[step_][1]);
+        --step_;
+    }
+    if (show) show();
+}
+
 void Hud::changeViewSize(int dir) {
     if (dir == 1) {
         if (step_ == 8) return toggleForm();

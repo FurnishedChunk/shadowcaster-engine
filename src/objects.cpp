@@ -140,3 +140,47 @@ void Objects::obeliskTick(Event& e, void* ) {
 }
 
 EventHandler Objects::obeliskHandler() { return obeliskTick; }
+
+std::vector<Objects::Saved> Objects::saveState() const {
+    std::vector<Saved> v;
+    for (const Object& o : list_) {
+        Saved sv;
+        sv.used = o.sprite >= 0;
+        if (sv.used && sprites_) {
+            const SpriteFrame& f = sprites_->at(o.sprite);
+            sv.pic = f.pic;
+            sv.X = f.X;
+            sv.Y = f.Y;
+            sv.Z = f.Z;
+            sv.dirs = f.dirs;
+        }
+        v.push_back(sv);
+    }
+    return v;
+}
+
+void Objects::restoreState(const std::vector<Saved>& s) {
+    if (!sprites_) return;
+    for (size_t i = 0; i < list_.size() && i < s.size(); ++i) {
+        Object& o = list_[i];
+        if (!s[i].used) {
+
+            if (o.sprite >= 0) sprites_->release(o.sprite);
+            o.sprite = -1;
+            continue;
+        }
+        if (o.sprite < 0) o.sprite = sprites_->acquire();
+        if (o.sprite < 0) continue;
+        SpriteFrame& f = sprites_->at(o.sprite);
+        f.X = s[i].X;
+        f.Y = s[i].Y;
+        f.Z = s[i].Z;
+        f.pic = s[i].pic;
+        f.dirs = s[i].dirs;
+        f.angle = 0;
+        f.owner = -1;
+
+        o.cx = s[i].X >> 22;
+        o.cy = s[i].Y >> 22;
+    }
+}
