@@ -207,8 +207,8 @@ void Hud::setupGroups() {
     auto btn = [](int x0, int y0, int x1, int y1, int num, int l, int r) { return Button{x0, y0, x1, y1, num, l, r}; };
 
     Group& g0 = groups_[0];
-    g0.b = {btn(0, 0, -1, -1, 0, kNone, kUse3D), btn(0, 16, 8, 156, 0, kNone, kNone),
-            btn(216, 16, 224, 156, 0, kNone, kNone)};
+    g0.b = {btn(0, 0, -1, -1, 0, kNone, kUse3D), btn(0, 16, 8, 156, 1, kBand, kBand),
+            btn(216, 16, 224, 156, 2, kBand, kBand)};
 
     Group& g1 = groups_[1];
     g1.x0 = 0, g1.y0 = 0, g1.x1 = 223, g1.y1 = 14;
@@ -278,7 +278,7 @@ void Hud::setupGroups() {
     Group& g13 = groups_[13];
     g13.x0 = 248, g13.y0 = 0, g13.x1 = 257, g13.y1 = 199;
     g13.b = {btn(248, 0, 256, 14, -1, kViewSize, kViewSize), btn(250, 16, 256, 30, -1, kUp, kUp),
-             btn(248, 0, 256, 199, 1, kNone, kNone)};
+             btn(248, 0, 256, 199, 1, kBand, kBand)};
 }
 
 void Hud::openPage(int page) {
@@ -312,12 +312,12 @@ void Hud::setView(int w, int h) {
         if (w < 208) drawBorder(vl_, vt_, vr_ - 1, vb_ - 1);
         g0.y0 = vt_, g0.x1 = 226, g0.y1 = 156;
         g0.b[1].y0 = 16, g0.b[1].x1 = 8, g0.b[1].y1 = 156;
-        g0.b[2] = Button{216, 16, 224, 156, 0, kNone, kNone};
+        g0.b[2] = Button{216, 16, 224, 156, 2, kBand, kBand};
     } else {
         vl_ = 0, vt_ = 0, vr_ = 247, vb_ = std::min(h, 199);
         g0.y0 = 0, g0.x1 = 247, g0.y1 = vb_;
         g0.b[1].y0 = 0, g0.b[1].x1 = 35, g0.b[1].y1 = 199;
-        g0.b[2] = Button{247, 0, 319, 199, 0, kNone, kNone};
+        g0.b[2] = Button{247, 0, 319, 199, 2, kBand, kBand};
     }
     g0.b[0].x0 = vl_, g0.b[0].y0 = vt_, g0.b[0].x1 = vr_, g0.b[0].y1 = vb_;
 }
@@ -432,6 +432,9 @@ bool Hud::click(int x, int y, int button, int& selectedHand, EventTable& events)
                 case kUp:
                     if (onUp_) onUp_();
                     break;
+                case kBand:
+                    if (onBand_) onBand_(y);
+                    break;
                 case kOptSound:
                     if (diffOpen_) break;
                     if (!soundLocked_) soundOn_ = !soundOn_;
@@ -529,6 +532,32 @@ void Hud::drawMegaBars(int power, int health, const HudPlayer& p) {
 void Hud::drawCompassAt(int angle8, int x, int y) {
 
     drawPart(compass_, 127 - (angle8 & 255) / 2, 0, 24, 9, x, y);
+}
+
+void Hud::barsTick(const HudPlayer& p) {
+
+    if (shownPower_ < 0) {
+        shownPower_ = p.power;
+        shownHealth_ = p.health;
+    }
+    auto drawAnyBars = [&]() {
+        if (page_ == 1) drawBars(p);
+        else drawMegaBars(shownPower_, shownHealth_, p);
+    };
+    while (shownPower_ != p.power) {
+        shownPower_ += shownPower_ < p.power ? 1 : -1;
+        drawAnyBars();
+    }
+    while (shownHealth_ != p.health) {
+        shownHealth_ += shownHealth_ < p.health ? 1 : -1;
+        drawAnyBars();
+    }
+    if (p.angle8 != lastAngle_) {
+        if (page_ == 1) drawCompassAt(p.angle8, 100, 3);
+        else if (page_ == 2) drawCompassAt(p.angle8, 260, 53);
+    }
+    lastAngle_ = p.angle8;
+    drawGem(p);
 }
 
 void Hud::drawGem(const HudPlayer& p) {
@@ -718,24 +747,7 @@ void Hud::frame(const HudPlayer& p, const std::vector<uint8_t>& view3d, int w, i
 
     drawFaceNumber(p);
 
-    auto drawAnyBars = [&]() {
-        if (page_ == 1) drawBars(p);
-        else drawMegaBars(shownPower_, shownHealth_, p);
-    };
-    while (shownPower_ != p.power) {
-        shownPower_ += shownPower_ < p.power ? 1 : -1;
-        drawAnyBars();
-    }
-    while (shownHealth_ != p.health) {
-        shownHealth_ += shownHealth_ < p.health ? 1 : -1;
-        drawAnyBars();
-    }
-    if (p.angle8 != lastAngle_) {
-        if (page_ == 1) drawCompassAt(p.angle8, 100, 3);
-        else if (page_ == 2) drawCompassAt(p.angle8, 260, 53);
-    }
-    lastAngle_ = p.angle8;
-    drawGem(p);
+    barsTick(p);
 
     blit3D(view3d, w, h);
 

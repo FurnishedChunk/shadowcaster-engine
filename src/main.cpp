@@ -39,21 +39,21 @@
 
 namespace {
 
-struct MapInfo { const char* name; int number; int light; bool outdoor; int ax, ay, adir; };
+struct MapInfo { const char* name; int number; int ax, ay, adir; };
 
 const MapInfo kMaps[] = {
-    {"ruinsa", 1, 0, true, 1, 6, 0},          {"ruinadrn", 2, 0, false, 12, 8, 64},
-    {"ruinawat", 3, 2, false, -1, -1, 0},     {"ruinsb", 4, 1, true, 29, 18, 128},
-    {"ruinbwat", 5, 2, false, -1, -1, 0},     {"ruinbtem", 6, 0, false, 15, 24, 64},
-    {"temple", 7, 0, false, 16, 29, 64},      {"castwine", 11, 0, false, 25, 8, 64},
-    {"castthrn", 12, 0, false, 30, 5, 194},   {"castmoon", 13, 0, false, 2, 3, 0},
-    {"undrmine", 14, 0, false, 27, 30, 0},    {"underspi", 15, 0, false, 1, 4, 0},
-    {"wateraci", 16, 0, false, 28, 30, 64},   {"watercan", 17, 2, false, 2, 13, 192},
-    {"waterdra", 18, 0, false, 28, 2, 0},     {"waterobe", 19, 2, false, -1, -1, 0},
-    {"lavamud", 20, 0, false, 6, 30, 64},     {"lavamine", 21, 0, false, 2, 1, 194},
-    {"vestetst", 22, 0, false, 15, 23, 192},  {"vestebld", 23, 4, false, -1, -1, 0},
-    {"vest2tst", 24, 0, false, 16, 4, 128},   {"vestemaz", 25, 0, false, 14, 18, 128},
-    {"vestefin", 26, 0, false, 16, 7, 192},
+    {"ruinsa", 1, 1, 6, 0}, {"ruinadrn", 2, 12, 8, 64},
+    {"ruinawat", 3, -1, -1, 0}, {"ruinsb", 4, 29, 18, 128},
+    {"ruinbwat", 5, -1, -1, 0}, {"ruinbtem", 6, 15, 24, 64},
+    {"temple", 7, 16, 29, 64}, {"castwine", 11, 25, 8, 64},
+    {"castthrn", 12, 30, 5, 194}, {"castmoon", 13, 2, 3, 0},
+    {"undrmine", 14, 27, 30, 0}, {"underspi", 15, 1, 4, 0},
+    {"wateraci", 16, 28, 30, 64}, {"watercan", 17, 2, 13, 192},
+    {"waterdra", 18, 28, 2, 0}, {"waterobe", 19, -1, -1, 0},
+    {"lavamud", 20, 6, 30, 64}, {"lavamine", 21, 2, 1, 194},
+    {"vestetst", 22, 15, 23, 192}, {"vestebld", 23, -1, -1, 0},
+    {"vest2tst", 24, 16, 4, 128}, {"vestemaz", 25, 14, 18, 128},
+    {"vestefin", 26, 16, 7, 192},
 };
 constexpr int kMapCount = sizeof(kMaps) / sizeof(kMaps[0]);
 
@@ -431,8 +431,6 @@ int main(int argc, char** argv) {
         items.enterMap(m.number, firstVisit, m.name, lib, cat, sprites, collision, level);
 
         level.setFloorVars(cat, renderer.startflats);
-        renderer.setLightType(m.light);
-        renderer.setOutdoor(m.outdoor);
         if (!firstVisit) restoreLevelLate();
         info = &m;
         return true;
@@ -474,6 +472,7 @@ int main(int argc, char** argv) {
         }
     };
 
+    int32_t z687CC = 0;
     auto makeView = [&]() {
         View v;
 
@@ -911,6 +910,22 @@ int main(int argc, char** argv) {
         }
     };
 
+    auto drawPlainStep = [&]() {
+        pumpInterrupts();
+        SDL_PumpEvents();
+        View v;
+        v.x = (player.x >> 16) + 0.5;
+        v.y = (player.y >> 16) + 0.5;
+        v.z = (player.z >> 16) + 0.5;
+        v.angle = (player.angle >> 8) & 255;
+        renderer.render(level, anim, v);
+        if (useHud) {
+            hud.blit3D(renderer.pixels(), renderer.width(), renderer.height());
+            present(hud.screen(), true);
+        } else {
+            present(renderer.pixels(), true);
+        }
+    };
     auto moveToMap = [&](int dest) -> bool {
         const int cur = sg.v62;
         saveCurrentMap(cur);
@@ -933,9 +948,13 @@ int main(int argc, char** argv) {
 
     auto moveDown = [&]() {
         player.speed = 0;
+        if (useHud) hud.message("", 2, events);
 
         const int32_t fl = level.floorHeight(player.x, player.y);
-        while ((player.z >> 16) > (fl >> 16)) player.z -= 0x10000;
+        while (running && (player.z >> 16) > (fl >> 16)) {
+            drawPlainStep();
+            player.z -= 0x10000;
+        }
         floorEvents.removeWaterEvents();
         const int eyeBefore = player.eye;
         if (!moveToMap(sg.v62 + 1)) return;
@@ -971,9 +990,14 @@ int main(int argc, char** argv) {
             warnedSurfaceForm = true;
             return;
         }
+        if (useHud) hud.message("", 2, events);
+        player.speed = 0;
 
         const int32_t ce = level.ceilingHeight(player.x, player.y);
-        while ((player.z >> 16) < (ce >> 16) - 4) player.z += 0x10000;
+        while (running && (player.z >> 16) < (ce >> 16) - 4) {
+            drawPlainStep();
+            player.z += 0x10000;
+        }
         floorEvents.removeWaterEvents();
         if (!moveToMap(sg.v62 - 1)) return;
         player.z = level.floorHeight(player.x, player.y);
@@ -1011,6 +1035,38 @@ int main(int argc, char** argv) {
             }
         }
 
+        z687CC = player.z + player.shakeZ + (player.eye << 16);
+        if (useHud) hud.drawGemNow(makeHudPlayer());
+    };
+
+    auto heightBand = [&](int my) {
+        static const uint8_t kBand1[11] = {13, 25, 37, 49, 61, 73, 85, 97, 108, 119, 130};
+        static const uint8_t kBand2[13] = {29, 41, 53, 65, 77, 89, 101, 113, 125, 137, 149, 161, 173};
+        const bool p2 = hud.page() == 2;
+        const uint8_t* tbl = p2 ? kBand2 : kBand1;
+        const int st = player.state;
+        if (st == 8 && my >= (p2 ? 0xBA : 0x8E) && canDive()) {
+            moveDown();
+        } else if (st == 0x40 && my <= tbl[0]) {
+            moveUp();
+        } else if (st == 0x40 || st == 0x10 || st == 0x80) {
+
+            int b = -1;
+            for (int i = 0; i <= 10; ++i)
+                if (tbl[i] < my) b = i;
+            const int32_t fl = level.floorHeight(player.x, player.y);
+            const int32_t ce = level.ceilingHeight(player.x, player.y);
+            const int n = p2 ? 13 : 11;
+            const int32_t unit = (ce - fl) / n;
+            int32_t d = fl + (n - b) * unit - z687CC;
+            if (d > 0) {
+                if (z687CC + d > ce - 0xC6C00) d = ce - 0xC6C00 - z687CC;
+            } else if (player.z + d < fl) {
+                d = fl - player.z;
+            }
+            player.step(level, 0, p2 ? 0 : player.speed, d);
+        }
+        z687CC = player.z + player.shakeZ + (player.eye << 16);
         if (useHud) hud.drawGemNow(makeHudPlayer());
     };
 
@@ -1121,8 +1177,13 @@ int main(int argc, char** argv) {
         hud.setOnQuit([&]() { running = false; });
         hud.setOnOpenOptions(openOptions);
         hud.setOnUp(moveUp);
+        hud.setOnBand(heightBand);
+        floorEvents.page = [&]() { return hud.page(); };
+        floorEvents.drawBars = [&]() { hud.barsTick(makeHudPlayer()); };
+        floorEvents.message = [&](const char* m) { hud.message(m, 1, events); };
     }
-    while (running) {
+
+    auto processInput = [&]() {
         SDL_Event ev;
         while (SDL_PollEvent(&ev)) {
             if (ev.type == SDL_QUIT) running = false;
@@ -1215,6 +1276,9 @@ int main(int argc, char** argv) {
                 }
             }
         }
+    };
+    while (running) {
+        processInput();
 
         pumpInterrupts();
         int ticksNow = pendingTicks;
@@ -1224,22 +1288,27 @@ int main(int argc, char** argv) {
 
             if (useHud && hud.confirmOpen()) continue;
 
-            if (useHud && !hud.gameRunning()) {
-                anim.tick();
-                continue;
-            }
-            player.tick(level);
-            if (player.message && useHud) {
+            if (!useHud || hud.gameRunning()) {
 
-                hud.message(player.message, 1, events);
-                player.message = nullptr;
+                player.stateStep(level);
+
+                items.tick(sprites, collision, level);
+
+                player.moveStep(level);
+                if (player.message && useHud) {
+
+                    hud.message(player.message, 1, events);
+                    player.message = nullptr;
+                }
+
+                if (useHud) hud.faceTick(stats.form, rng);
+                stats.tick();
+
+                events.run(&floorEvents);
             }
 
-            if (useHud) hud.faceTick(stats.form, rng);
-            stats.tick();
             anim.tick();
-            items.tick(sprites, collision, level);
-            events.run(&floorEvents);
+            processInput();
         }
 
         const bool show3d = !useHud || (hud.viewShown() && !hud.confirmOpen());
@@ -1252,6 +1321,7 @@ int main(int argc, char** argv) {
         anim.writeTables();
 
         bool keepZ = false;
+        z687CC = player.z + player.shakeZ + (player.eye << 16);
         if (!renderer.outdoor()) {
             const int32_t ceilZ = level.ceilingHeight(player.x, player.y);
             if (player.z + player.shakeZ + (player.eye << 16) >= ceilZ - 0xC6C00) {

@@ -48,7 +48,8 @@ struct Player {
 
     void placeAtCell(const Level& lv, int cellX, int cellY, int dir256);
     void enterMap(int mapNumber);
-    void tick(const Level& lv);
+    void stateStep(const Level& lv) { stateTick(lv); }
+    void moveStep(const Level& lv);
     void perFrame(const Level& lv);
     void setState2();
     void setState8();

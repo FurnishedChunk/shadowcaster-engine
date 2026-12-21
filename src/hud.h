@@ -81,6 +81,8 @@ public:
     void drawGroupNow(int g, const HudPlayer& p);
     void drawGemNow(const HudPlayer& p) { drawGem(p); }
 
+    void barsTick(const HudPlayer& p);
+
     void redrawPageAfterLoading();
     int step() const { return step_; }
 
@@ -96,6 +98,8 @@ public:
     void setOnOpenOptions(std::function<void()> f) { onOpenOptions_ = std::move(f); }
 
     void setOnUp(std::function<void()> f) { onUp_ = std::move(f); }
+
+    void setOnBand(std::function<void(int)> f) { onBand_ = std::move(f); }
 
     void openOptions(const std::function<const std::vector<uint8_t>&()>& renderThumb, int v20Sum);
 
@@ -125,6 +129,7 @@ private:
         kNone, kViewSize, kHand, kFaceToggle, kUse3D, kBar, kSlot, kHandSwap, kEat,
         kOptions,
         kUp,
+        kBand,
         kOptSound, kOptMusic, kOptReturn, kOptQuit, kOptNewGame, kOptDiff, kOptDiffPick
     };
     struct Button {
@@ -206,6 +211,7 @@ private:
     Items* items_ = nullptr;
     std::function<void(int, int)> onEat_;
     std::function<void()> onNewGame_, onQuit_, onOpenOptions_, onUp_;
+    std::function<void(int)> onBand_;
     int option_ = -1, savShaded_ = -1, retShaded_ = -1;
     bool gameRunning_ = true, viewShown_ = true;
     int prevPage_ = 1;

@@ -212,7 +212,7 @@ void Player::vertical(const Level& lv) {
     }
 }
 
-void Player::tick(const Level& lv) {
+void Player::moveStep(const Level& lv) {
     if (turnL || turnR) {
         turnAmount = std::min(std::max(turnAmount + 15, 64), turnMax);
         angle += (turnL ? turnAmount : 0) - (turnR ? turnAmount : 0);
@@ -236,5 +236,4 @@ void Player::tick(const Level& lv) {
     }
     if (speed != 0 && !step(lv, (moveDir >> 8) & 255, speed)) speed = 0;
     angle &= 0xFFFF;
-    stateTick(lv);
 }

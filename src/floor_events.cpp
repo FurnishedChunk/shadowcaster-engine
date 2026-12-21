@@ -92,6 +92,15 @@ void waterTick(Event& e, void* ctx) {
         }
         s.syncPercent();
 
+        const int pg = f.page ? f.page() : 0;
+        if (pg == 1 || pg == 2) {
+            if (f.drawBars) f.drawBars();
+            if (s.f[s.form].health <= 0) {
+                if (f.message) f.message("You Have Died!");
+                f.water = 0;
+                f.events->release(&e);
+            }
+        }
     }
 
     if (p.state != 0x40 && p.state != 8 && t != 3 && t != 7 && t != 8) {

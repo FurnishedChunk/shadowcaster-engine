@@ -1,6 +1,7 @@
 
 #pragma once
 #include <cstdint>
+#include <functional>
 
 #include "events.h"
 
@@ -13,6 +14,10 @@ struct FloorEvents {
     const Level* level = nullptr;
     EventTable* events = nullptr;
     PlayerStats* stats = nullptr;
+
+    std::function<int()> page;
+    std::function<void()> drawBars;
+    std::function<void(const char*)> message;
 
     uint8_t mana = 0;
     uint8_t lava = 0;
