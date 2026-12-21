@@ -18,6 +18,7 @@ struct FloorEvents {
     std::function<int()> page;
     std::function<void()> drawBars;
     std::function<void(const char*)> message;
+    std::function<void()> die;
 
     uint8_t mana = 0;
     uint8_t lava = 0;

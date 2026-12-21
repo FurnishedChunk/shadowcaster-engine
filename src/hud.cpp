@@ -751,6 +751,10 @@ void Hud::frame(const HudPlayer& p, const std::vector<uint8_t>& view3d, int w, i
 
     blit3D(view3d, w, h);
 
+    drawDirtyGroups(p);
+}
+
+void Hud::drawDirtyGroups(const HudPlayer& p) {
     for (int g = 0; g <= 12; ++g)
         if (groups_[g].enabled && groups_[g].dirty) {
             drawGroup(g, p);
@@ -1097,6 +1101,11 @@ void Hud::openOptions(const std::function<const std::vector<uint8_t>&()>& render
     optFrame(5, soundOn_ ? 0x4B : 1);
     optFrame(6, musicOn_ ? 0x4B : 1);
 
+    if (dead_) {
+        drawPic(savShaded_, 86, 100, true);
+        drawPic(retShaded_, 86, 54, true);
+    }
+
     for (int i = 0; i < 4; ++i) optFrame(i + 8, kSlotColors[i]);
 
     drawSlotText();
@@ -1106,7 +1115,7 @@ void Hud::openOptions(const std::function<const std::vector<uint8_t>&()>& render
 }
 
 void Hud::returnFromOptions() {
-    if (diffOpen_) return;
+    if (diffOpen_ || dead_) return;
     if (page_ != 5) return;
 
     if (items_ && items_->cursor() >= 0) cursorPic_ = items_->handPic(items_->cursor());

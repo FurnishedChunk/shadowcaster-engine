@@ -30,6 +30,8 @@ public:
     int viewTarget() const { return viewTarget_; }
     void setViewTarget(int t) { viewTarget_ = t; }
     void setViewDist(int v);
+
+    void buildLightTable(int v) { lightK_ = (v * 0x17F00 + 0x10000) >> 16; }
     void stepViewDist();
     void render(const Level& lv, const Animations& anim, const View& v);
     void setDoors(const Doors* doors) { doors_ = doors; }

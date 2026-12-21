@@ -83,6 +83,13 @@ public:
 
     void barsTick(const HudPlayer& p);
 
+    void drawDirtyGroups(const HudPlayer& p);
+
+    void setDead(bool d) { dead_ = d; }
+
+    int faceX() const { return page_ == 2 ? 265 : 248; }
+    int faceY() const { return 1; }
+
     void redrawPageAfterLoading();
     int step() const { return step_; }
 
@@ -213,6 +220,7 @@ private:
     std::function<void()> onNewGame_, onQuit_, onOpenOptions_, onUp_;
     std::function<void(int)> onBand_;
     int option_ = -1, savShaded_ = -1, retShaded_ = -1;
+    bool dead_ = false;
     bool gameRunning_ = true, viewShown_ = true;
     int prevPage_ = 1;
     int savedStep_ = 7;

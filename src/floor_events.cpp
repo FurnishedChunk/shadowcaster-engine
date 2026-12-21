@@ -158,6 +158,7 @@ void FloorEvents::removeWaterEvents() {
 
 void FloorEvents::onEnterCell() {
 
+    if (stats && stats->f[stats->form].health <= 0 && die) die();
     if (flyingState(*player)) return;
     const int a = footA(*this);
     if (in(a, 0x19, 0x1B) || in(a, 0x2F, 0x31) || in(a, 0x69, 0x6B) || in(a, 0x7B, 0x7D)) {

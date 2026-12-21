@@ -777,6 +777,7 @@ int main(int argc, char** argv) {
         selectedHand = 0;
 
         stats.newGame(rng);
+        if (useHud) hud.setDead(false);
 
         states.resetAll(mapNames);
         items.reset();
@@ -1172,6 +1173,61 @@ int main(int argc, char** argv) {
             }
         };
     }
+
+    bool warnedDeadForm = false;
+    auto die = [&]() {
+        if (stats.dead) return;
+
+        stats.cat674CD = 0;
+        player.inWater = 0;
+
+        if (useHud) hud.barsTick(makeHudPlayer());
+
+        if (stats.form != 0 && !warnedDeadForm) {
+            std::fprintf(stderr, "returning to human form on death is not implemented yet\n");
+            warnedDeadForm = true;
+        }
+
+        stats.dead = true;
+        if (useHud) {
+            hud.setDead(true);
+            hud.drawDirtyGroups(makeHudPlayer());
+
+            const int pic = cat.find("deadhuman");
+            const int s = renderer.viewDist() / 9;
+            int w = renderer.viewDist() - s;
+            for (int i = 0; i < 10 && running; ++i) {
+
+                if (pic >= 0) hud.drawPicAt(pic + i, hud.faceX(), hud.faceY());
+                present(hud.screen(), true);
+
+                if (w < 0) w = 0;
+                renderer.buildLightTable(w);
+
+                View v;
+                v.x = (player.x >> 16) + 0.5;
+                v.y = (player.y >> 16) + 0.5;
+                v.z = ((player.z + (player.eye << 16)) >> 16) + 0.5;
+                v.angle = (player.angle >> 8) & 255;
+                renderer.render(level, anim, v);
+
+                hud.blit3D(renderer.pixels(), renderer.width(), renderer.height());
+                present(hud.screen(), true);
+
+                const int start = pendingTicks;
+                while (running && pendingTicks - start < 5) {
+                    pumpInterrupts();
+                    SDL_PumpEvents();
+                    SDL_Delay(1);
+                }
+
+                w -= s;
+            }
+        }
+
+        openOptions();
+    };
+    floorEvents.die = die;
     if (useHud) {
         hud.setOnNewGame(newGame);
         hud.setOnQuit([&]() { running = false; });
@@ -1288,7 +1344,7 @@ int main(int argc, char** argv) {
 
             if (useHud && hud.confirmOpen()) continue;
 
-            if (!useHud || hud.gameRunning()) {
+            if ((!useHud || hud.gameRunning()) && !stats.dead) {
 
                 player.stateStep(level);
 
@@ -1310,6 +1366,8 @@ int main(int argc, char** argv) {
             anim.tick();
             processInput();
         }
+
+        if (running && stats.f[stats.form].health <= 0) die();
 
         const bool show3d = !useHud || (hud.viewShown() && !hud.confirmOpen());
         if (show3d) {

@@ -43,6 +43,7 @@ public:
     int strengthTicks = 0;
     bool strengthOn = false;
     bool light = false;
+    bool dead = false;
     int mult1 = 100, mult2 = 100;
 
     bool eatIgnoresHand = false;

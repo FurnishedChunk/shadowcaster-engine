@@ -76,6 +76,7 @@ void PlayerStats::newGame(GameRandom& rng) {
     power = maxPower;
     mult1 = mult2 = 100;
     strengthTicks = 0;
+    dead = false;
     strengthOn = false;
     light = false;
     setForm(0, rng);
