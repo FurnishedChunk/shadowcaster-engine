@@ -2,6 +2,7 @@
 #include <SDL.h>
 #include <SDL_main.h>
 
+#include <cctype>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -28,6 +29,7 @@
 #include "game_random.h"
 #include "hud.h"
 #include "objects.h"
+#include "movie.h"
 #include "items.h"
 #include "level_state.h"
 #include "scripts.h"
@@ -78,6 +80,7 @@ struct Options {
     bool viewGiven = false;
     int scale = 4;
     std::string shot;
+    std::string movie;
 };
 
 void usage() {
@@ -86,7 +89,8 @@ void usage() {
         "  keys: arrows / numpad 1-9 to walk, right click or O = use a door, N = noclip,\n"
         "        Tab = big view, F3-F6 = select hand / skill, [ ] = previous / next map,\n"
         "        F11 = debug options, Esc = quit\n"
-        "  --view WxH shows only the 3D view (no status screen; for development)\n");
+        "  --view WxH shows only the 3D view (no status screen; for development)\n"
+        "  --movie name plays one movie (e.g. zardaz) and quits (for development)\n");
 }
 
 bool parseArgs(int argc, char** argv, Options& o) {
@@ -109,6 +113,7 @@ bool parseArgs(int argc, char** argv, Options& o) {
             o.viewGiven = true;
         } else if (!std::strcmp(a, "--scale")) { const char* v = next(); if (!v) return false; o.scale = std::atoi(v); }
         else if (!std::strcmp(a, "--shot")) { const char* v = next(); if (!v) return false; o.shot = v; }
+        else if (!std::strcmp(a, "--movie")) { const char* v = next(); if (!v) return false; o.movie = v; }
         else { std::fprintf(stderr, "unknown argument: %s\n", a); return false; }
     }
     return !o.dataDir.empty();
@@ -229,6 +234,7 @@ int main(int argc, char** argv) {
     Doors doors;
     Sprites sprites;
     Objects objects;
+    objects.setEvents(&events);
     player.col = &collision;
     renderer.setDoors(&doors);
     renderer.setSprites(&sprites);
@@ -249,7 +255,7 @@ int main(int argc, char** argv) {
         {2, Scripts::counterHandlerFn()}, {6, Doors::openHandler()},       {7, Doors::closeHandler()},
         {8, Hud::timedHandler()},         {19, PlayerStats::healthHandler()}, {22, PlayerStats::powerHandler()},
         {47, mudHandler()},               {49, lavaHandler()},             {50, waterHandler()},
-        {51, PlayerStats::lightHandler()},
+        {43, Objects::obeliskHandler()},  {51, PlayerStats::lightHandler()},
         {52, Scripts::scriptHandler()},
     };
     auto handlerId = [&](EventHandler fn) -> int {
@@ -389,6 +395,7 @@ int main(int argc, char** argv) {
                     case 19:
                     case 22:
                     case 51: e.owner = &stats; break;
+                    case 43: e.owner = objects.eventOwner(); break;
                     default: break;
                 }
             }
@@ -699,6 +706,7 @@ int main(int argc, char** argv) {
     };
 
     int pendingTicks = 0;
+    uint32_t clockCount = 0;
     auto interrupt = [&]() {
 
         if (fader.mode == 1 || fader.mode == 2) {
@@ -714,6 +722,7 @@ int main(int argc, char** argv) {
 
         renderer.stepViewDist();
         ++pendingTicks;
+        ++clockCount;
     };
 
     auto pumpInterrupts = [&]() {
@@ -755,6 +764,48 @@ int main(int argc, char** argv) {
             if (e.type == SDL_QUIT) running = false;
     };
 
+    auto playMovieFile = [&](const std::string& name, bool ending) {
+        std::vector<uint8_t> data;
+        std::string upper = name, lower = name;
+        for (char& c : upper) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+        for (char& c : lower) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        if (!readWholeFile(joinPath(opt.dataDir, (upper + ".DAT").c_str()), data) &&
+            !readWholeFile(joinPath(opt.dataDir, (lower + ".dat").c_str()), data)) {
+            std::fprintf(stderr, "movie %s.dat not found\n", lower.c_str());
+            return;
+        }
+        MovieHost host;
+        host.now = [&]() { pumpInterrupts(); return clockCount; };
+        host.show = [&](const uint8_t* scr, const uint8_t* pal) {
+            std::copy(pal, pal + 768, dac.begin());
+            present(std::vector<uint8_t>(scr, scr + SW * SH), false);
+        };
+        host.skipPressed = [&](bool endingOnly) {
+            SDL_Event e;
+            bool hit = false;
+            while (SDL_PollEvent(&e)) {
+                if (e.type == SDL_QUIT) {
+                    running = false;
+                    hit = true;
+                } else if (e.type == SDL_KEYDOWN && !e.key.repeat) {
+                    const SDL_Keycode k = e.key.keysym.sym;
+                    if (k == SDLK_ESCAPE) hit = true;
+                    else if (!endingOnly && (k == SDLK_SPACE || k == SDLK_RETURN || k == SDLK_KP_ENTER)) hit = true;
+                } else if (e.type == SDL_MOUSEBUTTONDOWN && !endingOnly) {
+                    hit = true;
+                }
+            }
+            return hit;
+        };
+        host.idle = [&]() {
+            pumpInterrupts();
+            SDL_Delay(1);
+        };
+        Movie movie;
+        std::string merr;
+        const std::array<uint8_t, 768> startPal = dac;
+        if (!movie.play(data, host, startPal.data(), &merr, ending)) std::fprintf(stderr, "%s\n", merr.c_str());
+    };
     auto waitWhile = [&](const std::function<bool()>& cond, const std::function<void()>& draw) {
         while (running) {
             pumpInterrupts();
@@ -909,6 +960,31 @@ int main(int argc, char** argv) {
         } else {
             events.run(&floorEvents);
         }
+    };
+
+    auto playInterlude = [&](int n) {
+
+        if (n == 6 && useHud) {
+            fadeOut(35);
+            const int sp = cat.find("shadowpage");
+            if (sp >= 0) hud.drawPicAt(sp, 0, 0);
+            waitWhile([&]() { return fader.mode != 0; }, nullptr);
+            present(hud.screen(), false);
+            const std::vector<uint8_t>* palData = sp >= 0 ? cat.get(sp + 1) : nullptr;
+            if (palData && palData->size() >= 768) fadeIn(35, palData->data());
+        }
+
+        waitWhile([&]() { return fader.mode != 0; }, nullptr);
+
+        static const char* kNames[7] = {nullptr, "zardaz", "wolf", "boarlord", "lobster", "ssair", "golem"};
+        if (n >= 1 && n <= 6 && running) playMovieFile(kNames[n], false);
+
+        drainInput();
+        player.fwd = player.back = player.strafeL = player.strafeR = player.turnL = player.turnR = false;
+        if (useHud) hud.redrawPageAfterLoading();
+        front.assign(front.size(), 0);
+        dac.fill(0);
+        fadeIn(70, basePal.data());
     };
 
     auto drawPlainStep = [&]() {
@@ -1159,6 +1235,12 @@ int main(int argc, char** argv) {
                 case 19:
                     stats.allowMorph(arg(0));
                     return true;
+                case 41:
+                    playInterlude(arg(0));
+                    return true;
+                case 34:
+                    objects.startObelisk(objects.findByEditor(arg(0) & 0xFF), events);
+                    return true;
                 case 27: {
                     const int d = doors.findByEditor(arg(1) & 0xFF);
                     doors.setLocked(d, arg(0) != 0);
@@ -1333,6 +1415,10 @@ int main(int argc, char** argv) {
             }
         }
     };
+    if (!opt.movie.empty()) {
+        playMovieFile(opt.movie, opt.movie == "end" || opt.movie == "END");
+        running = false;
+    }
     while (running) {
         processInput();
 

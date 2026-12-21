@@ -20,6 +20,7 @@ bool Objects::load(const LibArchive& lib, Catalogs& cat, const std::string& leve
     (void)err;
     list_.clear();
     sprites_ = &sprites;
+    cat_ = &cat;
     std::vector<uint8_t> data;
     if (!lib.read(levelName + ".ojt", data, nullptr)) return true;
     const size_t n = data.size() / 57;
@@ -77,3 +78,65 @@ bool Objects::load(const LibArchive& lib, Catalogs& cat, const std::string& leve
     }
     return true;
 }
+
+int Objects::findByEditor(int id) const {
+    id &= 0xFF;
+    int i = 0;
+    for (; i < kMax; ++i) {
+
+        const int num = i < static_cast<int>(list_.size()) ? (list_[i].number & 0xFFFF) : 0;
+        if (num == id) break;
+    }
+    if (i >= kMax) {
+        std::fprintf(stderr, "Object Editor ID %d exceeds number of objects on level.\n", id);
+        std::exit(1);
+    }
+    return i;
+}
+
+void Objects::loadPic(int pic) {
+    if (!cat_ || !sprites_ || pic < 0) return;
+    cat_->get(pic);
+    sprites_->markLoaded(pic);
+}
+
+void Objects::startObelisk(int idx, EventTable& events) {
+    if (!cat_ || !sprites_ || idx < 0 || idx >= static_cast<int>(list_.size())) return;
+    const int anim = cat_->find("animateobelisk");
+    Event* e = events.acquire();
+    if (!e) return;
+    e->kind = 4;
+    e->count = 0;
+    e->v09 = 0;
+    e->v11 = 0;
+    e->v15 = idx;
+    e->v0D = anim;
+    e->handler = obeliskTick;
+    e->owner = this;
+
+    for (int k = 0; k < 10; ++k) loadPic(anim + k);
+    SpriteFrame& f = sprites_->at(list_[idx].sprite);
+    f.pic = anim;
+    f.dirs = 0;
+}
+
+void Objects::obeliskTick(Event& e, void* ) {
+    Objects& o = *static_cast<Objects*>(e.owner);
+    if (!o.sprites_ || e.v15 < 0 || e.v15 >= static_cast<int>(o.list_.size())) return;
+    SpriteFrame& f = o.sprites_->at(o.list_[e.v15].sprite);
+
+    if (e.v11 > 8) {
+        f.pic = o.cat_ ? o.cat_->find("tipobelisk") : f.pic;
+        f.dirs = 7;
+        if (o.events_) o.events_->release(&e);
+    }
+
+    if (++e.count > 5) {
+        ++e.v11;
+        ++f.pic;
+        if (!o.sprites_->isLoaded(f.pic)) o.loadPic(f.pic);
+        e.count = 0;
+    }
+}
+
+EventHandler Objects::obeliskHandler() { return obeliskTick; }

@@ -4,6 +4,8 @@
 #include <string>
 #include <vector>
 
+#include "events.h"
+
 class LibArchive;
 class Catalogs;
 class Sprites;
@@ -27,7 +29,19 @@ public:
     const std::vector<Object>& list() const { return list_; }
     const Sprites* sprites() const { return sprites_; }
 
+    int findByEditor(int id) const;
+
+    void startObelisk(int idx, EventTable& events);
+    void setEvents(EventTable* ev) { events_ = ev; }
+
+    static EventHandler obeliskHandler();
+    void* eventOwner() { return this; }
+
 private:
     std::vector<Object> list_;
-    const Sprites* sprites_ = nullptr;
+    Sprites* sprites_ = nullptr;
+    Catalogs* cat_ = nullptr;
+    EventTable* events_ = nullptr;
+    void loadPic(int pic);
+    static void obeliskTick(Event& e, void* ctx);
 };
