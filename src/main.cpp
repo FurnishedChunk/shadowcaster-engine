@@ -511,7 +511,7 @@ int main(int argc, char** argv) {
 
         v.x = ((player.x + player.shakeX) >> 16) + 0.5;
         v.y = ((player.y + player.shakeY) >> 16) + 0.5;
-        v.z = ((player.z + (player.eye << 16) + player.shakeZ) >> 16) + 0.5;
+        v.z = ((player.z + player.eye + player.shakeZ) >> 16) + 0.5;
         v.angle = (player.angle >> 8) & 255;
         return v;
     };
@@ -604,7 +604,7 @@ int main(int argc, char** argv) {
 
             int vl = 0, vt = 0, vr = renderer.width(), vb = renderer.height();
             if (useHud) vl = hud.viewLeft(), vt = hud.viewTop(), vr = hud.viewRight(), vb = hud.viewBottom();
-            Items::Thrower t{player.x, player.y, player.z, player.eye << 16, player.angle};
+            Items::Thrower t{player.x, player.y, player.z, player.eye, player.angle};
             items.throwItem(c, t, sx - vl, sy - vt, vr - vl, vb - vt, sprites, collision, level);
         }
         items.cursorRef() = -1;
@@ -700,7 +700,7 @@ int main(int argc, char** argv) {
         hp.value20 = stats.f[stats.form].v20;
         for (int n = 0; n < 7; ++n) hp.canMorph[n] = stats.canMorph[n];
         hp.angle8 = (player.angle >> 8) & 255;
-        hp.eyeZ = player.z + player.shakeZ + (player.eye << 16);
+        hp.eyeZ = player.z + player.shakeZ + player.eye;
         const int ci = ((player.x >> 22) + (player.y >> 22) * 32) & 1023;
         hp.cellB = level.B[ci];
         hp.cellD = level.D[ci];
@@ -854,6 +854,7 @@ int main(int argc, char** argv) {
         selectedHand = 0;
 
         stats.newGame(rng);
+        player.setForm(0);
         if (useHud) hud.setDead(false);
 
         states.resetAll(mapNames);
@@ -1077,9 +1078,9 @@ int main(int argc, char** argv) {
             player.z -= 0x10000;
         }
         floorEvents.removeWaterEvents();
-        const int eyeBefore = player.eye;
+        const int32_t eyeBefore = player.eye;
         if (!moveToMap(sg.v62 + 1)) return;
-        player.z = level.floorHeight(player.x, player.y) + (eyeBefore << 16);
+        player.z = level.floorHeight(player.x, player.y) + eyeBefore;
         player.setState40();
         player.state = 0x40;
         renderer.setOutdoor(false);
@@ -1089,7 +1090,6 @@ int main(int argc, char** argv) {
         floorEvents.water = 0;
     };
 
-    bool warnedSurfaceForm = false;
     auto moveUp = [&]() {
         if (sg.v90 & (2 << stats.form)) {
             if (useHud) hud.message("You may not surface in this form.", 1, events);
@@ -1105,12 +1105,6 @@ int main(int argc, char** argv) {
             if (c >= k && c <= k + 2) ok = true;
         }
         if (!ok) return;
-        if (stats.form == 3 || stats.form == 5) {
-
-            if (!warnedSurfaceForm) std::fprintf(stderr, "surfacing in form %d is not implemented yet\n", stats.form);
-            warnedSurfaceForm = true;
-            return;
-        }
         if (useHud) hud.message("", 2, events);
         player.speed = 0;
 
@@ -1122,7 +1116,7 @@ int main(int argc, char** argv) {
         floorEvents.removeWaterEvents();
         if (!moveToMap(sg.v62 - 1)) return;
         player.z = level.floorHeight(player.x, player.y);
-        player.setState8();
+        player.setStateSurface();
         player.inWater = 0;
 
         floorEvents.water = 0;
@@ -1143,7 +1137,7 @@ int main(int argc, char** argv) {
         if (hud.page() == 1) unit /= 11;
         else if (hud.page() == 2) unit /= 13;
         if (v == 1) {
-            if (player.z + unit < ce - 0xC6C00 - (player.eye << 16) && st != 8) {
+            if (player.z + unit < ce - 0xC6C00 - player.eye && st != 8) {
                 if (player.step(level, 0, 0, unit)) sg.v85 += unit;
             } else if (st == 0x40) {
                 moveUp();
@@ -1156,7 +1150,7 @@ int main(int argc, char** argv) {
             }
         }
 
-        z687CC = player.z + player.shakeZ + (player.eye << 16);
+        z687CC = player.z + player.shakeZ + player.eye;
         if (useHud) hud.drawGemNow(makeHudPlayer());
     };
 
@@ -1187,7 +1181,7 @@ int main(int argc, char** argv) {
             }
             player.step(level, 0, p2 ? 0 : player.speed, d);
         }
-        z687CC = player.z + player.shakeZ + (player.eye << 16);
+        z687CC = player.z + player.shakeZ + player.eye;
         if (useHud) hud.drawGemNow(makeHudPlayer());
     };
 
@@ -1234,7 +1228,10 @@ int main(int argc, char** argv) {
             case 68: stats.f[0].health = v; break;
             case 69: stats.power = v; break;
             case 70: player.state = v; break;
-            case 72: stats.form = v; break;
+            case 72:
+                stats.form = v;
+                if (v >= 0 && v <= 6) player.form = v;
+                break;
             case 78: stats.cat674CD = v; break;
             case 79: items.var79 = v; break;
             case 80: items.var80 = v; break;
@@ -1314,8 +1311,6 @@ int main(int argc, char** argv) {
         };
     }
 
-    static const int kFormBox[7][3] = {{35, 35, 38}, {35, 35, 38}, {35, 35, 20}, {35, 35, 32},
-                                       {35, 35, 32}, {35, 35, 38}, {35, 35, 51}};
     static const int kFormHeight8[7] = {10, 10, 6, 32, 9, 38, 12};
     static const char* kFormName[7] = {nullptr, "cat", "pixie", "eye", "swimmer", "dragon", "golem"};
 
@@ -1330,11 +1325,10 @@ int main(int argc, char** argv) {
     };
 
     auto headBlocked = [&](int b) {
-        const int h = player.state == 8 ? kFormHeight8[b] : kFormBox[b][2];
+        const int h = player.state == 8 ? kFormHeight8[b] : Player::kFormBox[b][2];
         return level.d(player.x >> 22, player.y >> 22) <= (player.z >> 16) + h;
     };
 
-    bool warnedFlyForm = false;
     auto applyMoveState = [&](int n) {
         player.prevFloorType = 0;
         const int ft = level.floorType(player.x >> 22, player.y >> 22);
@@ -1344,10 +1338,10 @@ int main(int argc, char** argv) {
                 else if (ft == 1 || ft == 2 || ft == 4 || ft == 5 || ft == 9 || ft == 11) player.setState2();
             }
             player.perFrame(level);
-        } else if (n == 3 || n == 5) {
-
-            if (!warnedFlyForm) std::fprintf(stderr, "flying state for form %d is not implemented yet\n", n);
-            warnedFlyForm = true;
+        } else if (n == 3) {
+            if (player.state != 0x40) player.setState80();
+        } else if (n == 5) {
+            if (player.state != 0x40) player.setState10();
         } else {
             if (player.state != 8 && player.state != 0x40) {
                 if (ft == 3) player.setState8();
@@ -1358,9 +1352,7 @@ int main(int argc, char** argv) {
 
     auto setForm = [&](int n) {
         if (!stats.setForm(n, rng)) return false;
-        player.boxW = kFormBox[n][0];
-        player.boxD = kFormBox[n][1];
-        player.boxH = kFormBox[n][2];
+        player.setForm(n);
         return true;
     };
 
@@ -1497,7 +1489,7 @@ int main(int argc, char** argv) {
     auto morphButton = [&](int b) {
         if (stats.morphing) return;
 
-        const Box box = makeBox(player.x, player.y, player.z, kFormBox[b][0], kFormBox[b][1], kFormBox[b][2]);
+        const Box box = makeBox(player.x, player.y, player.z, Player::kFormBox[b][0], Player::kFormBox[b][1], Player::kFormBox[b][2]);
         const bool blocked = collision.hits(level, player.x, player.y, box) || headBlocked(b);
 
         if (blocked && (stats.form == 0 || b == 1)) {
@@ -1558,7 +1550,7 @@ int main(int argc, char** argv) {
                 View v;
                 v.x = (player.x >> 16) + 0.5;
                 v.y = (player.y >> 16) + 0.5;
-                v.z = ((player.z + (player.eye << 16)) >> 16) + 0.5;
+                v.z = ((player.z + player.eye) >> 16) + 0.5;
                 v.angle = (player.angle >> 8) & 255;
                 renderer.render(level, anim, v);
 
@@ -1744,11 +1736,11 @@ int main(int argc, char** argv) {
         anim.writeTables();
 
         bool keepZ = false;
-        z687CC = player.z + player.shakeZ + (player.eye << 16);
+        z687CC = player.z + player.shakeZ + player.eye;
         if (!renderer.outdoor()) {
             const int32_t ceilZ = level.ceilingHeight(player.x, player.y);
-            if (player.z + player.shakeZ + (player.eye << 16) >= ceilZ - 0xC6C00) {
-                player.z = ceilZ - 0xC6C00 - (player.eye << 16);
+            if (player.z + player.shakeZ + player.eye >= ceilZ - 0xC6C00) {
+                player.z = ceilZ - 0xC6C00 - player.eye;
                 keepZ = true;
             }
         }

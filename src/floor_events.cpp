@@ -20,14 +20,14 @@ void slowDown(Player& p) {
     if (p.turnMax > 0x2F) p.turnMax /= 2;
 }
 
-void restoreSpeeds(Player& p, int eye) {
+void restoreSpeeds(Player& p, int32_t eye) {
     p.fwdMax = 0x30000;
     p.eye = eye;
     p.turnMax = 0x17F;
     p.backSpeed = 0x10000;
 }
 
-int sink(int eye) { return static_cast<int>(eye / 1.25); }
+int32_t sink(int32_t eye) { return static_cast<int32_t>(eye / 1.25); }
 
 void mudTick(Event& e, void* ctx) {
     FloorEvents& f = *static_cast<FloorEvents*>(ctx);

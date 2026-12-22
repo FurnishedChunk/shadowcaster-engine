@@ -12,7 +12,7 @@ struct Player {
 
     int state = 2;
     int32_t fwdMax = 0x30000, accel = 0, turnMax = 0x17F, backSpeed = 0x10000;
-    int eye = 38;
+    int32_t eye = 38 << 16;
 
     int32_t shakeX = 0, shakeY = 0, shakeZ = 0;
     int shakeK = 0;
@@ -21,7 +21,14 @@ struct Player {
 
     int swayY = 0, swayYDir = 1, swayX = 0, swayXDir = 1;
 
+    void shakeStepFly();
+
     void shakeStepHalf(bool lava = false);
+
+    static const int kFormBox[7][3];
+    int form = 0;
+    void setForm(int n);
+    int32_t formEye() const { return kFormBox[form][2] << 16; }
 
     int boxW = 35, boxD = 35, boxH = 38;
 
@@ -53,6 +60,9 @@ struct Player {
     void perFrame(const Level& lv);
     void setState2();
     void setState8();
+    void setState10();
+    void setState80();
+    void setStateSurface();
     void setState40();
 
     bool step(const Level& lv, int dir256, int32_t spd, int32_t dz = 0);
@@ -62,5 +72,6 @@ private:
     bool fits(const Level& lv, int32_t X, int32_t Y, int32_t Z) const;
     void vertical(const Level& lv);
     void stateTick(const Level& lv);
+    void hoverHeight(const Level& lv);
     void shakeStep(const int8_t (*table)[2]);
 };

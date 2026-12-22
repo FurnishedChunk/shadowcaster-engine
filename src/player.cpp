@@ -52,6 +52,23 @@ void Player::shakeStep(const int8_t (*table)[2]) {
     if (++shakeK == shakeLen) shakeK = 0;
 }
 
+void Player::shakeStepFly() {
+    if (shakeCount > 0) {
+        --shakeCount;
+        return;
+    }
+    const int8_t* pair = kShakeB[shakeK & 15];
+    shakeZ = pair[1] * 0x9F00 / 2;
+    shakeCount = pair[0] * 4;
+    if (++shakeK == shakeLen) shakeK = 0;
+}
+
+void Player::hoverHeight(const Level& lv) {
+    const int32_t top = lv.ceilingHeight(x, y) - 0xC6C00;
+    if (z > top) z = top;
+    if (lv.floorHeight(x, y) > z) z += 0x9F00;
+}
+
 void Player::stateTick(const Level& lv) {
     if (state == 2) {
         vertical(lv);
@@ -65,24 +82,46 @@ void Player::stateTick(const Level& lv) {
         else { if (++swayX >= 32) swayXDir = 1; }
         shakeX = swayX * 2048;
         shakeY = swayY * 2048;
+    } else if (state == 0x10) {
+        shakeStep(kShakeB);
+        hoverHeight(lv);
+    } else if (state == 0x80) {
+        shakeStepFly();
+        hoverHeight(lv);
     } else if (state == 0x40) {
 
         if (onWater) onWater(onStepCtx);
         shakeStep(kShakeB);
-        vertical(lv);
+        hoverHeight(lv);
 
     }
+}
+
+const int Player::kFormBox[7][3] = {{35, 35, 38}, {35, 35, 38}, {35, 35, 20}, {35, 35, 32},
+                                    {35, 35, 32}, {35, 35, 38}, {35, 35, 51}};
+
+void Player::setForm(int n) {
+    if (n < 0 || n > 6) return;
+    form = n;
+    boxW = kFormBox[n][0];
+    boxD = kFormBox[n][1];
+    boxH = kFormBox[n][2];
 }
 
 void Player::setState2() {
 
     state = 2;
+    turnMax = 0x17F;
+    eye = formEye();
+    if (form == 3) return;
     shakeLen = 8;
     shakeK = 0;
-    fwdMax = 0x30000;
-    accel = 0x800;
-    turnMax = 0x17F;
-    eye = boxH;
+
+    if (form == 2 || form == 5) shakeX = shakeY = shakeZ = 0;
+    fwdMax = form == 6 ? 0x10000 : 0x30000;
+
+    if (form == 6) accel = 0x400;
+    else if (form == 0 || form == 1 || form == 4) accel = 0x800;
 }
 
 void Player::setState8() {
@@ -94,7 +133,33 @@ void Player::setState8() {
     fwdMax = 0x10000;
     accel = 0x400;
     turnMax = 0x17F;
-    eye = 6;
+    eye = 6 << 16;
+}
+
+void Player::setState10() {
+
+    state = 0x10;
+    shakeLen = 16;
+    shakeK = 0;
+    shakeX = shakeY = shakeZ = 0;
+    fwdMax = 0x40000;
+    accel = 0x800;
+    turnMax = 0x17F;
+    backSpeed = 0x10000;
+    eye = formEye();
+}
+
+void Player::setState80() {
+
+    state = 0x80;
+    shakeLen = 16;
+    shakeK = 0;
+    shakeX = shakeY = shakeZ = 0;
+    fwdMax = 0x8000;
+    accel = 0x2AA;
+    turnMax = 0x47D;
+    backSpeed = 0x8000;
+    eye = formEye();
 }
 
 void Player::setState40() {
@@ -105,7 +170,13 @@ void Player::setState40() {
     shakeX = shakeY = shakeZ = 0;
     fwdMax = 0x40000;
     turnMax = 0x17F;
-    eye = boxH;
+    eye = formEye();
+}
+
+void Player::setStateSurface() {
+    if (form == 3) setState80();
+    else if (form == 5) setState10();
+    else setState8();
 }
 
 void Player::enterMap(int mapNumber) {
@@ -116,7 +187,9 @@ void Player::enterMap(int mapNumber) {
         inWater = 1;
     } else {
         inWater = 0;
-        setState2();
+        if (form == 3) setState80();
+        else if (form == 5) setState10();
+        else setState2();
     }
     prevFloorType = 0;
 }
@@ -132,6 +205,12 @@ void Player::perFrame(const Level& lv) {
             if (onWater) onWater(onStepCtx);
         } else {
             setState2();
+        }
+    } else if (state == 0x10 || state == 0x80) {
+
+        if ((ft >= 1 && ft <= 5) || (ft >= 7 && ft <= 9)) {
+            if (state == 0x10) setState10();
+            else setState80();
         }
     }
 }
@@ -179,11 +258,6 @@ bool Player::step(const Level& lv, int dir256, int32_t spd, int32_t dz) {
 void Player::vertical(const Level& lv) {
     const int32_t floorZ = lv.floorHeight(x, y);
     const int32_t ceilZ = lv.ceilingHeight(x, y);
-    if (state == 0x40) {
-        if (z > ceilZ - 0xC6C00) z = ceilZ - 0xC6C00;
-        if (floorZ > z) z += 0x9F00;
-        return;
-    }
     if (state != 2 && state != 8) return;
 
     if (jump > 1) {
