@@ -39,6 +39,8 @@ public:
     void linkItem(int item, int cx, int cy);
     void unlinkItem(int item, int cx, int cy);
 
+    void removeObject(int k, int cx, int cy);
+
     bool guardLoops = false;
 
 private:
@@ -49,6 +51,7 @@ private:
     std::vector<Thing> things_;
 
     std::array<int, 1024> cells_{};
+    std::vector<int> objThing_;
     void push(int ti, int cx, int cy);
     void pull(int ti, int cx, int cy);
     std::vector<int> itemThing_;

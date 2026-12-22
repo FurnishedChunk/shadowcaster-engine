@@ -115,6 +115,7 @@ void Objects::startObelisk(int idx, EventTable& events) {
     e->owner = this;
 
     for (int k = 0; k < 10; ++k) loadPic(anim + k);
+    if (list_[idx].sprite < 0) return;
     SpriteFrame& f = sprites_->at(list_[idx].sprite);
     f.pic = anim;
     f.dirs = 0;
@@ -123,6 +124,8 @@ void Objects::startObelisk(int idx, EventTable& events) {
 void Objects::obeliskTick(Event& e, void* ) {
     Objects& o = *static_cast<Objects*>(e.owner);
     if (!o.sprites_ || e.v15 < 0 || e.v15 >= static_cast<int>(o.list_.size())) return;
+
+    if (o.list_[e.v15].sprite < 0) return;
     SpriteFrame& f = o.sprites_->at(o.list_[e.v15].sprite);
 
     if (e.v11 > 8) {
@@ -183,4 +186,11 @@ void Objects::restoreState(const std::vector<Saved>& s) {
         o.cx = s[i].X >> 22;
         o.cy = s[i].Y >> 22;
     }
+}
+
+void Objects::remove(int idx) {
+    if (idx < 0 || idx >= static_cast<int>(list_.size())) return;
+    Object& o = list_[idx];
+    if (o.sprite >= 0 && sprites_) sprites_->release(o.sprite);
+    o.sprite = -1;
 }

@@ -225,6 +225,14 @@ void Hud::setupGroups() {
     for (int i = 0; i < 8; ++i)
         g2.b.push_back(btn(kSlotRect[i][0], kSlotRect[i][1], kSlotRect[i][2], kSlotRect[i][3], i, kSlot, kSlot));
 
+    {
+        static const int kMorphRect[6][4] = {{226, 159, 254, 177}, {257, 159, 285, 177}, {288, 159, 316, 177},
+                                             {226, 179, 254, 197}, {257, 179, 285, 197}, {288, 179, 316, 197}};
+        for (int i = 0; i < 6; ++i)
+            g2.b.push_back(btn(kMorphRect[i][0], kMorphRect[i][1], kMorphRect[i][2], kMorphRect[i][3], i + 1, kMorph,
+                               kMorph));
+    }
+
     Group& g3 = groups_[3];
     g3.x0 = 0, g3.y0 = 156, g3.x1 = 223, g3.y1 = 188;
 
@@ -244,10 +252,10 @@ void Hud::setupGroups() {
              btn(291, 53, 315, 61, 0, kNone, kNone),      btn(263, 65, 284, 85, 1, kHand, kHandSwap),
              btn(291, 65, 312, 85, 2, kHand, kHandSwap),  btn(263, 90, 284, 110, 3, kHand, kHand),
              btn(291, 90, 312, 110, 4, kHand, kHand),     btn(263, 115, 284, 135, 0, kOptions, kOptions),
-             btn(291, 115, 312, 135, 0, kNone, kNone),    btn(258, 139, 286, 157, 1, kNone, kNone),
-             btn(289, 139, 317, 157, 2, kNone, kNone),    btn(258, 159, 286, 177, 3, kNone, kNone),
-             btn(289, 159, 317, 177, 4, kNone, kNone),    btn(258, 179, 286, 197, 5, kNone, kNone),
-             btn(289, 179, 317, 197, 6, kNone, kNone)};
+             btn(291, 115, 312, 135, 0, kNone, kNone),    btn(258, 139, 286, 157, 1, kMorph, kMorph),
+             btn(289, 139, 317, 157, 2, kMorph, kMorph),  btn(258, 159, 286, 177, 3, kMorph, kMorph),
+             btn(289, 159, 317, 177, 4, kMorph, kMorph),  btn(258, 179, 286, 197, 5, kMorph, kMorph),
+             btn(289, 179, 317, 197, 6, kMorph, kMorph)};
 
     Group& g11 = groups_[11];
     g11.x0 = 257, g11.y0 = 0, g11.x1 = 319, g11.y1 = 199;
@@ -457,6 +465,9 @@ bool Hud::click(int x, int y, int button, int& selectedHand, EventTable& events)
                     break;
                 case kBand:
                     if (onBand_) onBand_(y);
+                    break;
+                case kMorph:
+                    if (onMorph_) onMorph_(b.num);
                     break;
                 case kOptSound:
                     if (diffOpen_) break;

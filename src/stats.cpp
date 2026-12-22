@@ -86,6 +86,7 @@ bool PlayerStats::setForm(int n, GameRandom& rng) {
 
     if (power < kMorphCost[n] + kMorphDrain[n]) {
         message("You haven't enough power.");
+        morphing = false;
         return false;
     }
 
@@ -113,6 +114,8 @@ bool PlayerStats::setForm(int n, GameRandom& rng) {
         power -= kMorphCost[n];
         drain = 2880;
     }
+
+    if (hud_) hud_->setShownHealth(f[n].health);
 
     return true;
 }
@@ -157,7 +160,7 @@ void PlayerStats::tick() {
         drain = 2880;
         if (form != 0 && power < kMorphDrain[form]) {
             message("You ran out of power.");
-
+            if (onRanOutOfPower) onRanOutOfPower();
         } else {
             power -= kMorphDrain[form];
         }

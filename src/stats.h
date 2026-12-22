@@ -1,6 +1,7 @@
 
 #pragma once
 #include <cstdint>
+#include <functional>
 #include <string>
 
 class EventTable;
@@ -44,6 +45,9 @@ public:
     bool strengthOn = false;
     bool light = false;
     bool dead = false;
+    bool morphing = false;
+
+    std::function<void()> onRanOutOfPower;
     int mult1 = 100, mult2 = 100;
 
     bool eatIgnoresHand = false;

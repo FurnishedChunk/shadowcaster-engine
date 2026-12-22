@@ -67,11 +67,15 @@ void Collision::build(const Level& lv, const Doors* doors, const Objects* object
             push(static_cast<int>(things_.size()) - 1, d.cx, d.cy);
         }
     }
+    objThing_.clear();
     if (objects) {
         const auto& list = objects->list();
+        objThing_.assign(list.size(), -1);
         for (size_t k = 0; k < list.size(); ++k) {
             const Object& o = list[k];
+            if (o.sprite < 0) continue;
             if (!Level::inMap(o.cx, o.cy)) continue;
+            objThing_[k] = static_cast<int>(things_.size());
             Thing t;
             t.kind = 3;
             t.cx = o.cx;
@@ -113,6 +117,12 @@ void Collision::linkItem(int item, int cx, int cy) {
         things_.push_back(t);
     }
     push(itemThing_[item], cx, cy);
+}
+
+void Collision::removeObject(int k, int cx, int cy) {
+    if (k < 0 || k >= static_cast<int>(objThing_.size()) || objThing_[k] < 0) return;
+    if (Level::inMap(cx, cy)) pull(objThing_[k], cx, cy);
+    things_[objThing_[k]].kind = 0;
 }
 
 void Collision::unlinkItem(int item, int cx, int cy) {
@@ -159,7 +169,7 @@ Box Collision::thingBox(const Level& lv, const Thing& t) const {
     if (t.kind == 3) {
         if (!objects_ || t.ref < 0) return b;
         const Object& o = objects_->list()[t.ref];
-        if (!(o.flags & 0x10)) return b;
+        if (!(o.flags & 0x10) || o.sprite < 0) return b;
         const SpriteFrame& f = objects_->sprites()->at(o.sprite);
         return makeBox(f.X, f.Y, f.Z, o.w, o.d, o.h);
     }

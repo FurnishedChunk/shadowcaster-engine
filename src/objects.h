@@ -32,6 +32,8 @@ public:
     int findByEditor(int id) const;
 
     void startObelisk(int idx, EventTable& events);
+
+    void remove(int idx);
     void setEvents(EventTable* ev) { events_ = ev; }
 
     struct Saved {

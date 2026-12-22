@@ -1279,6 +1279,20 @@ int main(int argc, char** argv) {
                 case 19:
                     stats.allowMorph(arg(0));
                     return true;
+                case 7: {
+                    const int idx = objects.findByEditor(arg(0) & 0xFF);
+                    if (idx < static_cast<int>(objects.list().size())) {
+                        const Object& o = objects.list()[idx];
+                        if (o.sprite >= 0) {
+                            const SpriteFrame& f = sprites.at(o.sprite);
+                            collision.removeObject(idx, f.X >> 22, f.Y >> 22);
+                        } else {
+                            collision.removeObject(idx, -1, -1);
+                        }
+                        objects.remove(idx);
+                    }
+                    return true;
+                }
                 case 41:
                     playInterlude(arg(0));
                     return true;
@@ -1300,7 +1314,221 @@ int main(int argc, char** argv) {
         };
     }
 
-    bool warnedDeadForm = false;
+    static const int kFormBox[7][3] = {{35, 35, 38}, {35, 35, 38}, {35, 35, 20}, {35, 35, 32},
+                                       {35, 35, 32}, {35, 35, 38}, {35, 35, 51}};
+    static const int kFormHeight8[7] = {10, 10, 6, 32, 9, 38, 12};
+    static const char* kFormName[7] = {nullptr, "cat", "pixie", "eye", "swimmer", "dragon", "golem"};
+
+    auto waitTicks = [&](int n) {
+        pumpInterrupts();
+        const uint32_t start = clockCount;
+        while (running && static_cast<int32_t>(clockCount - start) < n) {
+            SDL_PumpEvents();
+            SDL_Delay(1);
+            pumpInterrupts();
+        }
+    };
+
+    auto headBlocked = [&](int b) {
+        const int h = player.state == 8 ? kFormHeight8[b] : kFormBox[b][2];
+        return level.d(player.x >> 22, player.y >> 22) <= (player.z >> 16) + h;
+    };
+
+    bool warnedFlyForm = false;
+    auto applyMoveState = [&](int n) {
+        player.prevFloorType = 0;
+        const int ft = level.floorType(player.x >> 22, player.y >> 22);
+        if (n == 0) {
+            if (player.state != 0x40) {
+                if (ft == 3 || ft == 7 || ft == 8 || ft == 10) player.setState8();
+                else if (ft == 1 || ft == 2 || ft == 4 || ft == 5 || ft == 9 || ft == 11) player.setState2();
+            }
+            player.perFrame(level);
+        } else if (n == 3 || n == 5) {
+
+            if (!warnedFlyForm) std::fprintf(stderr, "flying state for form %d is not implemented yet\n", n);
+            warnedFlyForm = true;
+        } else {
+            if (player.state != 8 && player.state != 0x40) {
+                if (ft == 3) player.setState8();
+                else player.setState2();
+            }
+        }
+    };
+
+    auto setForm = [&](int n) {
+        if (!stats.setForm(n, rng)) return false;
+        player.boxW = kFormBox[n][0];
+        player.boxD = kFormBox[n][1];
+        player.boxH = kFormBox[n][2];
+        return true;
+    };
+
+    auto morphFrame = [&](int pic, int minTicks) {
+        pumpInterrupts();
+        const uint32_t start = clockCount;
+        if (useHud) {
+            if (hud.page() == 1) {
+                hud.drawPicAt(cat.find("morphmain"), 225, 0);
+                hud.drawPicMasked(pic, 225, 0);
+            } else {
+                hud.drawPicAt(pic, 265, 1);
+            }
+            present(hud.screen(), false);
+        }
+        pumpInterrupts();
+        const int took = static_cast<int>(clockCount - start);
+        waitTicks(minTicks + took);
+    };
+    auto stopMoving = [&](bool back) {
+        player.fwd = false;
+        if (back) player.back = false;
+        player.speed = 0;
+        player.turnL = player.turnR = false;
+    };
+
+    auto morphIn = [&](int n) {
+        const bool ok = setForm(n);
+        if (ok) {
+            stopMoving(true);
+
+            if (!useHud || hud.page() == 1) {
+                const int pre = cat.find("premorph");
+                for (int k = 0; k < 3 && running; ++k) morphFrame(pre + k, 3);
+                const int s = cat.find(std::string("start") + kFormName[n]);
+                const int e = cat.find(std::string("end") + kFormName[n]);
+                for (int p = s; s >= 0 && p <= e && running; ++p) morphFrame(p, 2);
+
+                selectedHand = 0;
+            } else {
+                const int fm = cat.find(std::string(kFormName[n]) + "facemorph");
+                for (int k = 0; k < 30 && fm >= 0 && running; ++k) morphFrame(fm + k, 2);
+            }
+            waitTicks(60);
+            stats.morphing = false;
+            applyMoveState(n);
+        }
+
+        if (useHud) {
+            if (hud.page() == 1) {
+                hud.setGroupEnabled(3, true);
+                hud.setGroupEnabled(2, true);
+                hud.markGroup(3);
+                hud.markGroup(2);
+            } else {
+                hud.setGroupEnabled(11, false);
+                hud.setGroupEnabled(10, true);
+                hud.unmarkGroup(11);
+                hud.markGroup(10);
+            }
+        }
+        drainInput();
+    };
+
+    auto morphOut = [&](int f) {
+        stopMoving(false);
+        if (!useHud || hud.page() == 1) {
+            const int s = cat.find(std::string("start") + kFormName[f]);
+            const int e = cat.find(std::string("end") + kFormName[f]);
+            for (int p = e; s >= 0 && p >= s && running; --p) morphFrame(p, 2);
+            const int pre = cat.find("premorph");
+            for (int k = 2; k >= 0 && running; --k) morphFrame(pre + k, 4);
+
+        } else {
+            const int fm = cat.find(std::string(kFormName[f]) + "facemorph");
+            for (int k = 29; k >= 0 && fm >= 0 && running; --k) {
+                morphFrame(fm + k, 2);
+                waitTicks(3);
+            }
+        }
+        waitTicks(60);
+        selectedHand = 0;
+        setForm(0);
+        stats.morphing = false;
+        applyMoveState(0);
+        if (useHud) {
+            if (hud.page() == 1) {
+                hud.setGroupEnabled(3, true);
+                hud.setGroupEnabled(2, true);
+                hud.markGroup(3);
+                hud.markGroup(2);
+            } else if (hud.panel() == 1) {
+                hud.setGroupEnabled(10, false);
+                hud.setGroupEnabled(11, true);
+                hud.markGroup(11);
+                hud.unmarkGroup(10);
+            } else if (hud.panel() == 2) {
+                hud.setGroupEnabled(11, false);
+                hud.setGroupEnabled(10, true);
+                hud.markGroup(10);
+                hud.unmarkGroup(11);
+            }
+        }
+        drainInput();
+
+    };
+
+    auto startMorph = [&](int n) {
+
+        stats.morphing = true;
+        auto stopGroups = [&]() {
+            if (!useHud) return;
+            if (hud.page() == 1) {
+                hud.setGroupEnabled(3, false);
+                hud.setGroupEnabled(2, false);
+            } else {
+                hud.setGroupEnabled(10, false);
+                hud.setGroupEnabled(11, false);
+            }
+        };
+        if (stats.form == 0) {
+
+            if (n >= 0 && n < 7 && stats.canMorph[n]) {
+                stopGroups();
+                morphIn(n);
+            }
+        } else {
+            stopGroups();
+            morphOut(stats.form);
+        }
+
+    };
+
+    auto morphButton = [&](int b) {
+        if (stats.morphing) return;
+
+        const Box box = makeBox(player.x, player.y, player.z, kFormBox[b][0], kFormBox[b][1], kFormBox[b][2]);
+        const bool blocked = collision.hits(level, player.x, player.y, box) || headBlocked(b);
+
+        if (blocked && (stats.form == 0 || b == 1)) {
+            if (useHud) hud.message("Not Enough room to morph.", 1, events);
+            return;
+        }
+        const int f = stats.form;
+        if (f == 0) {
+            if (stats.canMorph[b]) startMorph(b);
+        } else if (f == 1 || f == 4 || f == 5 || f == 6) {
+            if (b == 1) startMorph(0);
+        } else {
+            if (b == 1) {
+                startMorph(0);
+            } else {
+
+                selectedHand = selectedHand == b + 4 ? 0 : b + 4;
+                if (useHud) {
+                    if (hud.page() == 1) {
+                        hud.markGroup(3);
+                        hud.markGroup(2);
+                    } else {
+                        hud.markGroup(13);
+                        hud.markGroup(hud.panel() == 1 ? 11 : 10);
+                    }
+                }
+
+            }
+        }
+    };
+
     auto die = [&]() {
         if (stats.dead) return;
 
@@ -1309,10 +1537,7 @@ int main(int argc, char** argv) {
 
         if (useHud) hud.barsTick(makeHudPlayer());
 
-        if (stats.form != 0 && !warnedDeadForm) {
-            std::fprintf(stderr, "returning to human form on death is not implemented yet\n");
-            warnedDeadForm = true;
-        }
+        if (stats.form != 0) startMorph(0);
 
         stats.dead = true;
         if (useHud) {
@@ -1354,12 +1579,18 @@ int main(int argc, char** argv) {
         openOptions();
     };
     floorEvents.die = die;
+    stats.onRanOutOfPower = [&]() {
+
+        if (!headBlocked(0)) startMorph(0);
+        else die();
+    };
     if (useHud) {
         hud.setOnNewGame(newGame);
         hud.setOnQuit([&]() { running = false; });
         hud.setOnOpenOptions(openOptions);
         hud.setOnUp(moveUp);
         hud.setOnBand(heightBand);
+        hud.setOnMorph(morphButton);
         floorEvents.page = [&]() { return hud.page(); };
         floorEvents.drawBars = [&]() { hud.barsTick(makeHudPlayer()); };
         floorEvents.message = [&](const char* m) { hud.message(m, 1, events); };

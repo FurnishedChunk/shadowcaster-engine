@@ -80,6 +80,14 @@ public:
 
     void blit3D(const std::vector<uint8_t>& view3d, int w, int h);
     void drawPicAt(int num, int x, int y) { drawPic(num, x, y, false); }
+    void drawPicMasked(int num, int x, int y) { drawPic(num, x, y, true); }
+
+    void setGroupEnabled(int g, bool on) { groups_[g].enabled = on; }
+    void unmarkGroup(int g) { groups_[g].dirty = false; }
+
+    void setShownHealth(int v) { shownHealth_ = v; }
+
+    void setOnMorph(std::function<void(int)> f) { onMorph_ = std::move(f); }
     void drawGroupNow(int g, const HudPlayer& p);
     void drawGemNow(const HudPlayer& p) { drawGem(p); }
 
@@ -139,6 +147,7 @@ private:
         kOptions,
         kUp,
         kBand,
+        kMorph,
         kOptSound, kOptMusic, kOptReturn, kOptQuit, kOptNewGame, kOptDiff, kOptDiffPick
     };
     struct Button {
@@ -221,6 +230,7 @@ private:
     std::function<void(int, int)> onEat_;
     std::function<void()> onNewGame_, onQuit_, onOpenOptions_, onUp_;
     std::function<void(int)> onBand_;
+    std::function<void(int)> onMorph_;
     int option_ = -1, savShaded_ = -1, retShaded_ = -1;
     bool dead_ = false;
     bool gameRunning_ = true, viewShown_ = true;
