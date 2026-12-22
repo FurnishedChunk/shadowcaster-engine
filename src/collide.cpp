@@ -116,6 +116,9 @@ void Collision::linkItem(int item, int cx, int cy) {
         itemThing_[item] = static_cast<int>(things_.size());
         things_.push_back(t);
     }
+
+    unlinkItem(item, cx, cy);
+    things_[itemThing_[item]].cell = cy * 32 + cx;
     push(itemThing_[item], cx, cy);
 }
 
@@ -125,10 +128,12 @@ void Collision::removeObject(int k, int cx, int cy) {
     things_[objThing_[k]].kind = 0;
 }
 
-void Collision::unlinkItem(int item, int cx, int cy) {
+void Collision::unlinkItem(int item, int, int) {
     if (item < 0 || item >= static_cast<int>(itemThing_.size()) || itemThing_[item] < 0) return;
-    if (!Level::inMap(cx, cy)) return;
-    pull(itemThing_[item], cx, cy);
+    int& cell = things_[itemThing_[item]].cell;
+    if (cell < 0) return;
+    pull(itemThing_[item], cell & 31, cell >> 5);
+    cell = -1;
 }
 
 bool Collision::hasOtherThings(int cx, int cy) const {

@@ -23,6 +23,7 @@ struct Thing {
     int value = 0;
     int ref = -1;
     int next = -1;
+    int cell = -1;
 };
 
 class Collision {

@@ -57,6 +57,8 @@ void Renderer::resize(int w, int h) {
     wallCellX_.assign(W_, 0);
     wallCellY_.assign(W_, 0);
     wallEdge_.assign(W_, 0);
+    wallTexCol_.assign(W_, 0);
+    wallTop_.assign(W_, 0);
     rowRatio_.resize(H_);
     for (int r = 0; r < H_; ++r) rowRatio_[r] = (cy_ - r + 0.5) / cx_;
     spans_.clear();
@@ -220,6 +222,7 @@ void Renderer::drawWall(const Level& lv, const Animations& anim, int edge, int x
         const double p = z / (cx_ + 6);
         const double e = (topH - v_.z) / p;
         int topRow = cy_ - floorInt(e);
+        wallTop_[c] = topRow;
         double read = (e - std::floor(e)) * p;
         if (topRow < 0) {
             read += -topRow * p;
@@ -233,6 +236,7 @@ void Renderer::drawWall(const Level& lv, const Animations& anim, int edge, int x
         wallCellX_[c] = x;
         wallCellY_[c] = y;
         wallEdge_[c] = edge;
+        wallTexCol_[c] = col;
         const size_t colStart = 130 + static_cast<size_t>(rows) * col;
         for (int r = topRow; r <= bottomRow; ++r) {
             const size_t idx = colStart + static_cast<size_t>(read);
@@ -523,6 +527,9 @@ Renderer::Pick Renderer::pick(int col, int row) const {
         r.kind = 1;
         wallCell();
         pickEdge_ = wallEdge_[col];
+
+        pointX_ = wallTexCol_[col];
+        pointY_ = std::max(0, floorInt((row - wallTop_[col]) * wallDepth_[col] / (cx_ + 6)));
     }
     r.x = pointX_;
     r.y = pointY_;

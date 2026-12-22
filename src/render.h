@@ -125,6 +125,7 @@ private:
     const Sprites* sprites_ = nullptr;
     std::vector<double> wallDepth_;
     std::vector<int> wallCellX_, wallCellY_, wallEdge_;
+    std::vector<int> wallTexCol_, wallTop_;
     mutable int pickWallX_ = 0, pickWallY_ = 0, pickEdge_ = 0;
     mutable int pointX_ = 0, pointY_ = 0;
     int32_t cos256f_[256] = {}, sin256f_[256] = {};

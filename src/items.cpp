@@ -112,6 +112,8 @@ bool Items::pickable(int item) const {
 }
 
 void Items::newSprite(int item, Sprites& sprites) {
+
+    sprites.markLoaded(floorPic(item));
     const int idx = sprites.acquire();
     SpriteFrame& f = sprites.at(idx);
     f.pic = floorPic(item);
@@ -241,7 +243,8 @@ Items::PickResult Items::pickUp(int item, int playerCellX, int playerCellY, Spri
         col.unlinkItem(item, f.X >> 22, f.Y >> 22);
         f.X = f.Y = f.Z = 0;
     }
-    it.kind = 0;
+
+    it.kind = 5;
 
     var79 = 0;
     var80 = static_cast<int16_t>(it.editorId);
@@ -295,6 +298,13 @@ bool Items::throwItem(int item, const Thrower& p, int mx, int my, int viewW, int
     b.d = t ? t->throwD : 0;
     b.h = t ? t->throwH : 0;
     b.ends();
+
+    if (it.sprite >= 0) {
+        SpriteFrame& f0 = sprites.at(it.sprite);
+        f0.X = b.X;
+        f0.Y = b.Y;
+        f0.Z = b.Z;
+    }
 
     const int c = viewW >> 1;
     bool ok;

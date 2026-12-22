@@ -271,6 +271,23 @@ void createLava(FloorEvents& f) {
 }
 }
 
+void FloorEvents::syncMarks() {
+
+    if (mud != 0 || lava != 0) player->backSpeed = 0x10000;
+    const uint8_t oldMud = mud;
+    mana = lava = acid = mud = water = shock = 0;
+    for (int i = 0; i < EventTable::kMax; ++i) {
+        const Event& e = events->at(i);
+        if (e.kind == 0) continue;
+        if (e.handler == manaTick) mana = 1;
+        else if (e.handler == lavaTick) lava = 1;
+        else if (e.handler == acidTick) acid = 1;
+        else if (e.handler == mudTick) mud = oldMud != 0 ? oldMud : 1;
+        else if (e.handler == waterTick) water = 1;
+        else if (e.handler == shockTick) shock = 1;
+    }
+}
+
 void FloorEvents::createShock() {
     if (shock == 1) return;
     shock = 1;

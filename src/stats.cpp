@@ -345,8 +345,8 @@ void PlayerStats::eat(int x, int y, int selectedHand) {
 
     if (t->flags & 0x10) {
         message(fmtName("You consume the %s.", t->name));
-        it.kind = 0;
-        it.map = -1;
+
+        items_->cursorNumber = 0;
         items_->cursorRef() = -1;
         if (hud_) hud_->resetCursorPic(0);
     }

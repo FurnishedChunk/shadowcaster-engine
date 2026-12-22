@@ -36,6 +36,8 @@ struct FloorEvents {
     struct Spring { int32_t cell, amount; };
     Spring springs[5] = {{2 * 32 + 6, 100}, {3 * 32 + 21, 100}, {10 * 32 + 13, 100}, {21 * 32 + 14, 150}, {29 * 32 + 28, 200}};
 
+    void syncMarks();
+
     void createShock();
 
     void createWater();

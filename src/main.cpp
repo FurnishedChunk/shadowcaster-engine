@@ -85,7 +85,7 @@ struct Options {
 
 void usage() {
     std::printf(
-        "usage: scengine --data <folder> [--map <name>] [--start x,y[,dir]] [--view WxH] [--scale n]\n"
+        "usage: scengine [--data <folder>] [--map <name>] [--start x,y[,dir]] [--view WxH] [--scale n]\n"
         "  keys: arrows / numpad 1-9 to walk, right click or O = use a door, N = noclip,\n"
         "        Tab = big view, F3-F6 = select hand / skill, [ ] = previous / next map,\n"
         "        F11 = debug options, Esc = quit\n"
@@ -116,13 +116,25 @@ bool parseArgs(int argc, char** argv, Options& o) {
         else if (!std::strcmp(a, "--movie")) { const char* v = next(); if (!v) return false; o.movie = v; }
         else { std::fprintf(stderr, "unknown argument: %s\n", a); return false; }
     }
-    return !o.dataDir.empty();
+    return true;
 }
 
 std::string joinPath(const std::string& dir, const char* name) {
     if (dir.empty()) return name;
     const char last = dir.back();
     return (last == '/' || last == '\\') ? dir + name : dir + "/" + name;
+}
+
+std::string dataDirBesideExe() {
+    std::string dir;
+    if (char* base = SDL_GetBasePath()) {
+        dir = base;
+        SDL_free(base);
+    }
+    std::FILE* f = std::fopen(joinPath(dir, "SHADOW.LIB").c_str(), "rb");
+    if (!f) return "";
+    std::fclose(f);
+    return dir.empty() ? "." : dir;
 }
 
 void setKey(Player& p, SDL_Scancode sc, bool down) {
@@ -147,8 +159,15 @@ int main(int argc, char** argv) {
     Options opt;
     if (!parseArgs(argc, argv, opt)) {
         usage();
-        if (opt.dataDir.empty())
-            showError("No data folder specified.\n\nUse --data <folder> to specify the DOS Shadow Caster (CD version) folder.");
+        showError("Invalid command line option.\n\nRun scengine from a command prompt to see the list of options.");
+        return 1;
+    }
+    if (opt.dataDir.empty()) opt.dataDir = dataDirBesideExe();
+    if (opt.dataDir.empty()) {
+        usage();
+        showError("Shadow Caster game data was not found.\n\n"
+                  "Put scengine.exe and SDL2.dll in your DOS Shadow Caster (CD version) folder,\n"
+                  "or use --data <folder> to specify that folder.");
         return 1;
     }
 
@@ -468,6 +487,7 @@ int main(int argc, char** argv) {
 
         level.setFloorVars(cat, renderer.startflats);
         if (!firstVisit) restoreLevelLate();
+        floorEvents.syncMarks();
         info = &m;
         return true;
     };
@@ -599,8 +619,23 @@ int main(int argc, char** argv) {
         const int c = items.cursor();
         if (c < 0) return;
 
-        events.run(&floorEvents);
-        if (region >= 7 && pk.kind != 1) {
+        const bool placing = region >= 7 && pk.kind != 1;
+        const int seedX = pk.x >> 6, seedY = pk.y >> 6;
+        const ItemType* ct = items.typeOf(c);
+        bool planted = false;
+        if (ct && lowerAZ(ct->name) == "float seed" && Level::inMap(seedX, seedY) &&
+            level.floorType(seedX, seedY) == 8) {
+            const int growth = cat.find("plantGrowth");
+            if (growth >= 0) {
+                level.A[seedY * 32 + seedX] = static_cast<uint16_t>(growth - renderer.startflats);
+                planted = true;
+            }
+        }
+
+        if (placing || !planted) events.run(&floorEvents);
+        if (planted) {
+
+        } else if (placing) {
 
             items.drop(c, pk.x, pk.y, sprites, collision, level);
         } else {
