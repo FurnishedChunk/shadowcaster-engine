@@ -9,11 +9,14 @@ struct Level;
 struct Player;
 class PlayerStats;
 
+class Items;
+
 struct FloorEvents {
     Player* player = nullptr;
-    const Level* level = nullptr;
+    Level* level = nullptr;
     EventTable* events = nullptr;
     PlayerStats* stats = nullptr;
+    Items* items = nullptr;
 
     std::function<int()> page;
     std::function<void()> drawBars;
@@ -28,6 +31,13 @@ struct FloorEvents {
     uint8_t shock = 0;
     uint8_t waterCount = 0;
 
+    uint8_t shockCount = 0;
+
+    struct Spring { int32_t cell, amount; };
+    Spring springs[5] = {{2 * 32 + 6, 100}, {3 * 32 + 21, 100}, {10 * 32 + 13, 100}, {21 * 32 + 14, 150}, {29 * 32 + 28, 200}};
+
+    void createShock();
+
     void createWater();
 
     void removeWaterEvents();
@@ -37,4 +47,7 @@ struct FloorEvents {
 
 EventHandler mudHandler();
 EventHandler lavaHandler();
+EventHandler manaHandler();
+EventHandler acidHandler();
+EventHandler shockHandler();
 EventHandler waterHandler();

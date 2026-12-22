@@ -51,6 +51,8 @@ struct Player {
     void* onStepCtx = nullptr;
 
     void (*onWater)(void* ctx) = nullptr;
+
+    void (*onShock)(void* ctx) = nullptr;
     uint8_t inWater = 0;
 
     void placeAtCell(const Level& lv, int cellX, int cellY, int dir256);

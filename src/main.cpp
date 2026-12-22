@@ -243,8 +243,10 @@ int main(int argc, char** argv) {
     floorEvents.level = &level;
     floorEvents.events = &events;
     floorEvents.stats = &stats;
+    floorEvents.items = &items;
     player.onStep = [](void* ctx) { static_cast<FloorEvents*>(ctx)->onEnterCell(); };
     player.onWater = [](void* ctx) { static_cast<FloorEvents*>(ctx)->createWater(); };
+    player.onShock = [](void* ctx) { static_cast<FloorEvents*>(ctx)->createShock(); };
     player.onStepCtx = &floorEvents;
 
     struct HandlerEntry {
@@ -254,7 +256,8 @@ int main(int argc, char** argv) {
     const HandlerEntry kHandlers[] = {
         {2, Scripts::counterHandlerFn()}, {6, Doors::openHandler()},       {7, Doors::closeHandler()},
         {8, Hud::timedHandler()},         {19, PlayerStats::healthHandler()}, {22, PlayerStats::powerHandler()},
-        {47, mudHandler()},               {49, lavaHandler()},             {50, waterHandler()},
+        {45, manaHandler()},              {47, mudHandler()},              {48, acidHandler()},
+        {49, lavaHandler()},              {50, waterHandler()},            {53, shockHandler()},
         {43, Objects::obeliskHandler()},  {51, PlayerStats::lightHandler()},
         {52, Scripts::scriptHandler()},
     };
@@ -865,6 +868,7 @@ int main(int argc, char** argv) {
         stats.lastUse = 0;
         sg.v65 = sg.v82 = sg.v88 = sg.v66 = 0;
         doors.var84 = 0;
+        floorEvents.shock = 0;
 
         const MapInfo* start = nullptr;
         for (const MapInfo& m : kMaps)

@@ -1,5 +1,6 @@
 #include "floor_events.h"
 
+#include "items.h"
 #include "level.h"
 #include "player.h"
 #include "stats.h"
@@ -38,7 +39,12 @@ void mudTick(Event& e, void* ctx) {
     const uint8_t before = f.mud++;
     if (before == 210) {
 
-        f.mud = 1;
+        int& hp = f.stats->f[f.stats->form].health;
+        if (hp != 0) {
+            f.mud = 1;
+            --hp;
+            if (f.drawBars) f.drawBars();
+        }
     }
     p.shakeStepHalf();
     if (in(footA(f), 0x3E, 0x40) && !flyingState(p)) return;
@@ -66,6 +72,14 @@ void lavaTick(Event& e, void* ctx) {
     ++e.count;
     p.shakeStepHalf(true);
 
+    const int form = f.stats->form;
+    int& hp = f.stats->f[form].health;
+    if (((e.count >= 4 && form != 6) || e.count >= 8) && hp != 0) {
+        e.count = 0;
+        --hp;
+        if (in(a, 0x69, 0x6B) && hp != 0) --hp;
+        if (f.drawBars) f.drawBars();
+    }
 }
 
 void waterTick(Event& e, void* ctx) {
@@ -111,6 +125,127 @@ void waterTick(Event& e, void* ctx) {
     ++e.count;
 }
 
+void manaTick(Event& e, void* ctx) {
+    FloorEvents& f = *static_cast<FloorEvents*>(ctx);
+    Player& p = *f.player;
+    PlayerStats& s = *f.stats;
+
+    FloorEvents::Spring* k = nullptr;
+    for (auto& sp : f.springs)
+        if (sp.cell == e.v09) {
+            k = &sp;
+            break;
+        }
+
+    if (++e.count == 35) {
+        e.count = 0;
+        if (k && k->amount != 0) {
+            if (s.power < s.maxPower) {
+                ++s.power;
+                --k->amount;
+                if (f.drawBars) f.drawBars();
+            } else if (f.items) {
+
+                for (int i = 0; i < 8 && k->amount > 0; ++i) {
+                    const int it = f.items->slot(s.form, i);
+                    if (it < 0) continue;
+                    const ItemType* t = f.items->typeOf(it);
+                    if (!t || f.items->at(it).charges >= t->count) continue;
+                    ++f.items->at(it).charges;
+                    --k->amount;
+                }
+            }
+        } else if (k) {
+
+            const int x = p.x >> 22, y = p.y >> 22;
+            if (Level::inMap(x, y)) f.level->A[y * 32 + x] = 2;
+        }
+    }
+
+    if (!in(footA(f), 0x44, 0x46)) {
+        f.events->release(&e);
+        f.mana = 0;
+    }
+}
+
+void acidTick(Event& e, void* ctx) {
+    FloorEvents& f = *static_cast<FloorEvents*>(ctx);
+    if (e.count == 0) e.count = 1;
+
+    if (flyingState(*f.player)) {
+        f.events->release(&e);
+        f.acid = 0;
+    }
+    int& hp = f.stats->f[f.stats->form].health;
+    if (e.count == 5 && hp != 0) {
+        e.count = 0;
+        --hp;
+        if (f.drawBars) f.drawBars();
+    }
+    if (in(footA(f), 0x5A, 0x5C)) {
+        ++e.count;
+    } else {
+        f.events->release(&e);
+        f.acid = 0;
+    }
+}
+
+void shockTick(Event& e, void* ctx) {
+    FloorEvents& f = *static_cast<FloorEvents*>(ctx);
+    Player& p = *f.player;
+    PlayerStats& s = *f.stats;
+    const int t = f.level->floorType(p.x >> 22, p.y >> 22);
+
+    if (t != 11) {
+        f.shock = 0;
+        f.events->release(&e);
+    }
+
+    const uint8_t before = f.shockCount++;
+    if (before > 35 && !flyingState(p)) {
+        int& hp = s.f[s.form].health;
+        if (t == 11) {
+            static const int kDamage[7] = {13, 13, 12, 0, 10, 0, 10};
+            if (hp > 0) hp -= kDamage[s.form];
+            f.shockCount = 0;
+        }
+
+        s.syncPercent();
+        if (f.drawBars) f.drawBars();
+        if (hp <= 0) {
+            if (f.message) f.message("You Have Died!");
+            f.shock = 0;
+            f.events->release(&e);
+        }
+    }
+    ++e.count;
+}
+
+void createMana(FloorEvents& f) {
+    if (f.mana != 0) return;
+    Event* e = f.events->acquire();
+    if (!e) return;
+    const int x = f.player->x >> 22, y = f.player->y >> 22;
+    e->kind = 1;
+    e->count = 0;
+    e->v09 = y * 32 + x;
+    e->v0D = f.level->a(x, y);
+    e->handler = manaTick;
+    f.mana = 1;
+}
+
+void createAcid(FloorEvents& f) {
+    if (f.acid != 0) return;
+    f.acid = 1;
+    Event* e = f.events->acquire();
+    if (!e) return;
+    e->kind = 1;
+    e->count = 0;
+    e->v09 = 0;
+    e->v0D = 0;
+    e->handler = acidTick;
+}
+
 void createMud(FloorEvents& f) {
     if (f.mud != 0) return;
     Event* e = f.events->acquire();
@@ -134,6 +269,18 @@ void createLava(FloorEvents& f) {
     e->handler = lavaTick;
     f.lava = 1;
 }
+}
+
+void FloorEvents::createShock() {
+    if (shock == 1) return;
+    shock = 1;
+    Event* e = events->acquire();
+    if (!e) return;
+    e->kind = 1;
+    e->count = 0;
+    e->v09 = 0;
+    e->v0D = 0;
+    e->handler = shockTick;
 }
 
 void FloorEvents::createWater() {
@@ -167,10 +314,18 @@ void FloorEvents::onEnterCell() {
         createMud(*this);
     } else if (in(a, 0x41, 0x43)) {
         createWater();
+    } else if (a == 0x44) {
+        createMana(*this);
+    } else if (in(a, 0x5A, 0x5C)) {
+        createAcid(*this);
+    } else if (in(a, 0xC6, 0xC8)) {
+        createShock();
     }
-
 }
 
 EventHandler mudHandler() { return mudTick; }
 EventHandler lavaHandler() { return lavaTick; }
+EventHandler manaHandler() { return manaTick; }
+EventHandler acidHandler() { return acidTick; }
+EventHandler shockHandler() { return shockTick; }
 EventHandler waterHandler() { return waterTick; }

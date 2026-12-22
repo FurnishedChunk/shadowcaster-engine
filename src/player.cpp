@@ -205,6 +205,7 @@ void Player::perFrame(const Level& lv) {
             if (onWater) onWater(onStepCtx);
         } else {
             setState2();
+            if (ft == 11 && onShock) onShock(onStepCtx);
         }
     } else if (state == 0x10 || state == 0x80) {
 
