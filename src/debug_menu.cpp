@@ -24,6 +24,10 @@ const Glyph kFont[] = {
     {':', {0, 4, 4, 0, 4, 4, 0}}, {'.', {0, 0, 0, 0, 0, 12, 12}}, {'-', {0, 0, 0, 31, 0, 0, 0}},
     {'/', {1, 1, 2, 4, 8, 16, 16}}, {'(', {2, 4, 8, 8, 8, 4, 2}}, {')', {8, 4, 2, 2, 2, 4, 8}},
     {'[', {14, 8, 8, 8, 8, 8, 14}}, {']', {14, 2, 2, 2, 2, 2, 14}}, {'>', {8, 4, 2, 1, 2, 4, 8}},
+    {'<', {2, 4, 8, 16, 8, 4, 2}}, {',', {0, 0, 0, 0, 12, 4, 8}}, {'_', {0, 0, 0, 0, 0, 0, 31}},
+    {'=', {0, 0, 31, 0, 31, 0, 0}}, {'+', {0, 4, 4, 31, 4, 4, 0}}, {'!', {4, 4, 4, 4, 4, 0, 4}},
+    {'?', {14, 17, 1, 2, 4, 0, 4}}, {'\'', {4, 4, 8, 0, 0, 0, 0}}, {'*', {0, 21, 14, 31, 14, 21, 0}},
+    {'%', {24, 25, 2, 4, 8, 19, 3}},
 };
 
 const Glyph* glyph(char c) {
@@ -41,8 +45,10 @@ void put(std::vector<uint8_t>& rgb, int w, int h, int x, int y, uint8_t r, uint8
     p[2] = b;
 }
 
-void text(std::vector<uint8_t>& rgb, int w, int h, int x, int y, const std::string& s, uint8_t r, uint8_t g,
-          uint8_t b) {
+}
+
+void devText(std::vector<uint8_t>& rgb, int w, int h, int x, int y, const std::string& s, uint8_t r, uint8_t g,
+             uint8_t b) {
     for (char c : s) {
         const Glyph* gl = glyph(c);
         for (int row = 0; row < 7; ++row)
@@ -51,24 +57,23 @@ void text(std::vector<uint8_t>& rgb, int w, int h, int x, int y, const std::stri
         x += 6;
     }
 }
-}
 
 void DebugMenu::draw(std::vector<uint8_t>& rgb, int w, int h) const {
     if (!open_) return;
 
     for (auto& v : rgb) v = static_cast<uint8_t>(v / 3);
     int y = 4;
-    text(rgb, w, h, 4, y, "DEBUG OPTIONS (F11)", 255, 255, 120);
+    devText(rgb, w, h, 4, y, "DEBUG OPTIONS (F11)", 255, 255, 120);
     y += 12;
     for (size_t i = 0; i < items_.size(); ++i) {
         const bool on = items_[i].value && *items_[i].value;
         const bool sel = static_cast<int>(i) == sel_;
         const std::string line = std::string(sel ? "> " : "  ") + items_[i].label + ": " + (on ? "ON" : "OFF");
-        text(rgb, w, h, 4, y, line, sel ? 255 : 200, sel ? 255 : 200, sel ? 255 : 200);
+        devText(rgb, w, h, 4, y, line, sel ? 255 : 200, sel ? 255 : 200, sel ? 255 : 200);
         y += 10;
     }
     y += 4;
-    text(rgb, w, h, 4, y, "UP/DOWN: SELECT", 160, 160, 160);
-    text(rgb, w, h, 4, y + 9, "ENTER/LEFT/RIGHT: CHANGE", 160, 160, 160);
-    text(rgb, w, h, 4, y + 18, "F11/ESC: CLOSE", 160, 160, 160);
+    devText(rgb, w, h, 4, y, "UP/DOWN: SELECT", 160, 160, 160);
+    devText(rgb, w, h, 4, y + 9, "ENTER/LEFT/RIGHT: CHANGE", 160, 160, 160);
+    devText(rgb, w, h, 4, y + 18, "F11/ESC: CLOSE", 160, 160, 160);
 }

@@ -122,6 +122,51 @@ void Items::newSprite(int item, Sprites& sprites) {
     items_[item].sprite = idx;
 }
 
+int Items::create(int t, Sprites& sprites) {
+    if (t < 0 || t >= static_cast<int>(types_.size())) return -1;
+    int idx = -1;
+    for (int i = 0; i < count() && idx < 0; ++i)
+        if (items_[i].devFree) idx = i;
+    if (idx >= 0) {
+
+        const int s = items_[idx].sprite;
+        if (s >= 0 && sprites.at(s).owner == idx) {
+            sprites.at(s).owner = -1;
+            sprites.release(s);
+        }
+    }
+    if (static_cast<int>(sprites.used().size()) >= Sprites::kMax) return -1;
+    if (idx < 0) {
+        if (count() >= kMax) return -1;
+        items_.emplace_back();
+        idx = count() - 1;
+    }
+    Item it;
+    it.type = t;
+    it.editorId = -1;
+    it.charges = types_[t].count;
+    it.dev = true;
+    items_[idx] = it;
+    newSprite(idx, sprites);
+    return idx;
+}
+
+int Items::clearHeld(int form) {
+    int n = 0;
+    auto wipe = [&](int& v) {
+        if (v < 0) return;
+        Item& it = items_[v];
+        it.kind = 0;
+        it.map = -1;
+        it.devFree = it.dev;
+        v = -1;
+        ++n;
+    };
+    for (int& v : inv_[form]) wipe(v);
+    for (int& v : hands_[form]) wipe(v);
+    return n;
+}
+
 void Items::leaveMap(const Sprites& sprites) {
     for (Item& it : items_)
         if (it.map == map_ && it.kind == 5 && it.sprite >= 0) {

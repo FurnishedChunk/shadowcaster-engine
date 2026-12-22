@@ -134,6 +134,7 @@ Development keys:
 | N | toggle noclip |
 | `[` / `]` | previous / next map |
 | F11 | debug options |
+| F12 | console. Type `help` for the commands, for example `give 45`, `morph dragon` or `map ruinsb 10 10` |
 | Esc | close a menu, or quit without asking |
 
 ## License

@@ -24,6 +24,7 @@
 #include "lib_archive.h"
 #include "player.h"
 #include "collide.h"
+#include "console.h"
 #include "debug_menu.h"
 #include "door.h"
 #include "game_random.h"
@@ -88,7 +89,7 @@ void usage() {
         "usage: scengine [--data <folder>] [--map <name>] [--start x,y[,dir]] [--view WxH] [--scale n]\n"
         "  keys: arrows / numpad 1-9 to walk, right click or O = use a door, N = noclip,\n"
         "        Tab = big view, F3-F6 = select hand / skill, [ ] = previous / next map,\n"
-        "        F11 = debug options, Esc = quit\n"
+        "        F11 = debug options, F12 = console, Esc = quit\n"
         "  --view WxH shows only the 3D view (no status screen; for development)\n"
         "  --movie name plays one movie (e.g. zardaz) and quits (for development)\n");
 }
@@ -511,18 +512,20 @@ int main(int argc, char** argv) {
                   opt.hasStart ? opt.startDir : info->adir))
         return 1;
 
+    auto gotoMap = [&](const MapInfo& m, int x, int y, int dir) {
+        if (info) {
+            items.leaveMap(sprites);
+            saveLevelState(info->name);
+            if (info->number >= 0 && info->number < 27) states.visited[info->number] = 1;
+        }
+        return enterMap(m, x, y, dir);
+    };
     auto cycleMap = [&](int delta) {
         int i = static_cast<int>(info - kMaps);
         for (int k = 0; k < kMapCount; ++k) {
             i = (i + delta + kMapCount) % kMapCount;
             if (kMaps[i].ax >= 0) {
-
-                if (info) {
-                    items.leaveMap(sprites);
-                    saveLevelState(info->name);
-                    if (info->number >= 0 && info->number < 27) states.visited[info->number] = 1;
-                }
-                enterMap(kMaps[i], kMaps[i].ax, kMaps[i].ay, kMaps[i].adir);
+                gotoMap(kMaps[i], kMaps[i].ax, kMaps[i].ay, kMaps[i].adir);
                 return;
             }
         }
@@ -588,6 +591,8 @@ int main(int argc, char** argv) {
     menu.add("DRAW CLIPPED BOTTOM ROW", &renderer.drawClippedBottomRow);
     menu.add("STOP CELL LIST LOOPS", &collision.guardLoops);
     menu.add("EAT IGNORES SELECTED HAND", &stats.eatIgnoresHand);
+    Console console;
+    bool god = false;
 
     const char* shownMessage = nullptr;
     Uint64 messageUntil = 0;
@@ -807,7 +812,7 @@ int main(int argc, char** argv) {
             int mx = 0, my = 0, sx = 0, sy = 0;
             SDL_GetMouseState(&mx, &my);
             toScreen(mx, my, sx, sy);
-            if (!menu.isOpen()) hud.drawCursor(front, sx, sy);
+            if (!menu.isOpen() && !console.isOpen()) hud.drawCursor(front, sx, sy);
         }
         for (size_t i = 0; i < front.size() && i * 3 + 2 < rgb.size(); ++i) {
             const uint8_t* c = &dac[front[i] * 3];
@@ -815,6 +820,7 @@ int main(int argc, char** argv) {
             rgb[i * 3 + 1] = static_cast<uint8_t>(c[1] * 255 / 63);
             rgb[i * 3 + 2] = static_cast<uint8_t>(c[2] * 255 / 63);
         }
+        console.draw(rgb, SW, SH);
         menu.draw(rgb, SW, SH);
         SDL_UpdateTexture(tex, nullptr, rgb.data(), SW * 3);
         SDL_RenderClear(sdl);
@@ -836,6 +842,7 @@ int main(int argc, char** argv) {
         if (!readWholeFile(joinPath(opt.dataDir, (upper + ".DAT").c_str()), data) &&
             !readWholeFile(joinPath(opt.dataDir, (lower + ".dat").c_str()), data)) {
             std::fprintf(stderr, "movie %s.dat not found\n", lower.c_str());
+            console.print("movie " + lower + ".dat not found");
             return;
         }
         MovieHost host;
@@ -1344,6 +1351,7 @@ int main(int argc, char** argv) {
                     if (cmd >= 0 && cmd < 64 && !warnedCmd[cmd]) {
                         warnedCmd[cmd] = true;
                         std::fprintf(stderr, "script command %d is not implemented yet\n", cmd);
+                        console.print("script command " + std::to_string(cmd) + " is not implemented yet");
                     }
                     return false;
             }
@@ -1627,6 +1635,282 @@ int main(int argc, char** argv) {
         floorEvents.message = [&](const char* m) { hud.message(m, 1, events); };
     }
 
+    static const char* kFormWord[7] = {"human", "cat", "pixie", "eye", "swimmer", "dragon", "golem"};
+    console.print("type help for the list of commands");
+    auto redrawHud = [&]() {
+        if (!useHud) return;
+        if (hud.page() == 1) {
+            hud.markGroup(3);
+            hud.markGroup(2);
+        } else if (hud.page() == 2) {
+            hud.markGroup(13);
+            hud.markGroup(hud.panel() == 1 ? 11 : 10);
+        }
+    };
+    console.onCommand = [&](const std::vector<std::string>& w) {
+        auto say = [&](const std::string& t) { console.print(t); };
+        auto toInt = [](const std::string& t, int& v) {
+            char* end = nullptr;
+            const long n = std::strtol(t.c_str(), &end, 10);
+            if (t.empty() || !end || *end != 0 || n < -1000000000L || n > 1000000000L) return false;
+            v = static_cast<int>(n);
+            return true;
+        };
+        auto num = [&](size_t i, int& v) { return i < w.size() && toInt(w[i], v); };
+        auto str = [](int v) { return std::to_string(v); };
+        const std::string& c = w[0];
+
+        auto standable = [&](const Level& lv, int x, int y) {
+            return Level::inMap(x, y) && lv.a(x, y) != 1 && lv.d(x, y) - lv.b(x, y) > Player::kFormBox[0][2];
+        };
+
+        if (c == "help") {
+
+            static const char* kHelp[][4] = {
+                {"forms", "unlock forms", "forms", "unlock every form"},
+                {"morph", "change form", "morph 0-6",
+                 "change form. 0 human, 1 cat, 2 pixie, 3 eye, 4 swimmer, 5 dragon, 6 golem. names work too"},
+                {"health", "set health", "health n", "set the health of this form. raises the maximum if needed"},
+                {"power", "set power", "power n", "set power. raises the maximum if needed"},
+                {"god", "full health", "god", "health stays full (on/off)"},
+                {"kill", "die", "kill", "die"},
+                {"map", "go to a map", "map name [x y [dir]]", "go to a map. example: map ruinsb 10 10"},
+                {"maps", "list maps", "maps", "list the maps"},
+                {"tp", "move in map", "tp x y [dir]",
+                 "move inside this map. dir is 0-255: 0 east, 64 north, 128 west, 192 south"},
+                {"noclip", "ignore walls", "noclip", "walk through walls (on/off)"},
+                {"pos", "show position", "pos", "show the position, state and floor"},
+                {"items", "list items", "items [word]", "list the item types. example: items wand"},
+                {"give", "get an item", "give number / give name", "get an item. example: give 45"},
+                {"clearitems", "empty slots", "clearitems", "remove the items in the slots and hands of this form"},
+                {"var", "script value", "var n [value]", "show or set a script variable"},
+                {"clear", "clear text", "clear", "clear this text"},
+            };
+            const std::string M(1, Console::kMark);
+            if (w.size() > 1) {
+                for (const auto& h : kHelp)
+                    if (w[1] == h[0]) {
+                        console.printMarked(M + h[2] + M);
+                        return say(h[3]);
+                    }
+                return say("unknown command: " + w[1]);
+            }
+
+            constexpr int kN = sizeof(kHelp) / sizeof(kHelp[0]), kRows = (kN + 1) / 2;
+            for (int row = 0; row < kRows; ++row) {
+                std::string line;
+                for (int k = row; k < kN; k += kRows) {
+                    const std::string name = kHelp[k][0], text = kHelp[k][1];
+                    line += M + name + M + std::string(11 - name.size(), ' ') + text;
+                    if (k + kRows < kN) line += std::string(16 - text.size(), ' ');
+                }
+                console.printMarked(line);
+            }
+            console.printMarked("details: " + M + "help tp" + M + "   scroll: page up / page down");
+            return;
+        }
+        if (c == "clear") return console.clear();
+        if (c == "maps") {
+            std::string line;
+            for (const MapInfo& m : kMaps) {
+                const std::string t = str(m.number) + " " + m.name + (m.ax < 0 ? "*" : "");
+                if (line.size() + t.size() + 2 > 52) say(line), line.clear();
+                line += (line.empty() ? "" : "  ") + t;
+            }
+            if (!line.empty()) say(line);
+            say("* = needs x y, for example: map ruinbwat 10 10");
+            return;
+        }
+        if (c == "items") {
+            const std::string want = w.size() > 1 ? w[1] : "";
+            int n = 0;
+            for (const ItemType& t : items.types()) {
+                if (t.id == 0 || t.name.empty()) continue;
+                if (!want.empty() && lowerAZ(t.name).find(want) == std::string::npos) continue;
+                say(str(t.id) + " " + t.name);
+                ++n;
+            }
+            say(str(n) + " types. item slots used: " + str(items.count()) + " / " + str(Items::kMax) +
+                (n > 7 ? "  (page up: scroll)" : ""));
+            return;
+        }
+        if (c == "pos") {
+            const int x = player.x >> 22, y = player.y >> 22;
+            char b[96];
+            say(std::string("map ") + info->name + " (" + str(info->number) + ")  cell " + str(x) + "," + str(y) + "  dir " +
+                str((player.angle >> 8) & 255));
+            std::snprintf(b, sizeof b, "x %.2f  y %.2f  z %.2f  eye %.2f", player.x / 65536.0, player.y / 65536.0,
+                          player.z / 65536.0, player.eye / 65536.0);
+            say(b);
+            std::snprintf(b, sizeof b, "form %d %s  state %d  speed %.3f / %.3f", stats.form, kFormWord[stats.form],
+                          player.state, player.speed / 65536.0, player.fwdMax / 65536.0);
+            say(b);
+            say("health " + str(stats.f[stats.form].health) + " / " + str(stats.f[stats.form].maxHealth) + "  power " +
+                str(stats.power) + " / " + str(stats.maxPower));
+            say("floor type " + str(level.floorType(x, y)) + "  floor picture " + str(level.a(x, y)));
+            return;
+        }
+        if (c == "var") {
+            int n = 0, v = 0;
+            if (!num(1, n) || !((n >= 0 && n <= 58) || (n >= 60 && n <= 90 && n != 64))) return say("var 0-58 or 60-90");
+            if (w.size() > 2) {
+                if (!num(2, v)) return say("the value must be a number");
+
+                if (n == 60 || n == 61 || n == 62 || n == 70 || n == 72 || n == 86 || n == 87)
+                    return say("this variable is read only here. use map, tp or morph");
+                scripts.set(n, v);
+            }
+            say("var " + str(n) + " = " + str(scripts.get(n)));
+            return;
+        }
+        if (c == "god") {
+            god = !god;
+            return say(god ? "god on" : "god off");
+        }
+        if (c == "noclip") {
+            player.noclip = !player.noclip;
+            return say(player.noclip ? "noclip on" : "noclip off");
+        }
+
+        static const char* kPlayOnly[] = {"forms", "morph", "power", "health", "map", "tp", "give", "clearitems", "kill"};
+        bool known = false;
+        for (const char* k : kPlayOnly) known = known || c == k;
+        if (!known) return say("unknown command: " + c + "  (type help)");
+        if (stats.dead) return say("you are dead. start a new game first");
+        if (useHud && !(hud.gameRunning() && hud.viewShown())) return say("close the options page first");
+
+        if (c == "forms") {
+            for (int n = 1; n < 7; ++n) stats.allowMorph(n);
+            redrawHud();
+            return say("all forms unlocked");
+        }
+        if (c == "power" || c == "health") {
+            int n = 0;
+            const bool hp = c == "health";
+            if (!num(1, n) || n < (hp ? 1 : 0) || n > 9999) return say(hp ? "health 1-9999" : "power 0-9999");
+            int& cur = hp ? stats.f[stats.form].health : stats.power;
+            int& top = hp ? stats.f[stats.form].maxHealth : stats.maxPower;
+            const bool raised = n > top;
+            if (raised) top = n;
+            cur = n;
+            if (hp) stats.syncPercent();
+            redrawHud();
+            return say(c + " " + str(cur) + " / " + str(top) + (raised ? "  (maximum raised)" : ""));
+        }
+        if (c == "kill") {
+            god = false;
+            console.close();
+            stats.f[stats.form].health = 0;
+            return;
+        }
+        if (c == "morph") {
+            int n = -1;
+            if (!num(1, n) && w.size() > 1)
+                for (int k = 0; k < 7; ++k)
+                    if (w[1] == kFormWord[k]) n = k;
+            if (n < 0 || n > 6) return say("morph 0-6 (human cat pixie eye swimmer dragon golem)");
+            if (n == stats.form) return say(std::string("you are already ") + kFormWord[n]);
+
+            const Box box = makeBox(player.x, player.y, player.z, Player::kFormBox[n][0], Player::kFormBox[n][1],
+                                    Player::kFormBox[n][2]);
+            if (collision.hits(level, player.x, player.y, box) || headBlocked(n)) return say("not enough room to morph");
+            console.close();
+            if (stats.form != 0) startMorph(0);
+            if (n != 0 && running) {
+                stats.allowMorph(n);
+                startMorph(n);
+            }
+            return say(stats.form == n ? std::string("form ") + kFormWord[n] : "not enough power to morph");
+        }
+        if (c == "tp") {
+            int x = 0, y = 0, d = (player.angle >> 8) & 255;
+            if (!num(1, x) || !num(2, y) || (w.size() > 3 && !num(3, d)) || d < 0 || d > 255)
+                return say("tp x y [dir 0-255]");
+            if (!standable(level, x, y)) return say("that cell is solid or outside the map");
+            player.placeAtCell(level, x, y, d);
+            player.speed = 0;
+            player.prevFloorType = 0;
+            return say("moved to " + str(x) + "," + str(y));
+        }
+        if (c == "map") {
+            const MapInfo* m = nullptr;
+            int n = 0;
+            const bool isNum = num(1, n);
+            for (const MapInfo& k : kMaps)
+                if (w.size() > 1 && (isNum ? k.number == n : w[1] == k.name)) m = &k;
+            if (!m) return say("unknown map. type maps for the list");
+            int x = m->ax, y = m->ay, d = m->adir < 0 ? 0 : m->adir;
+            if (w.size() > 2 && (!num(2, x) || !num(3, y) || (w.size() > 4 && !num(4, d)) || d < 0 || d > 255))
+                return say("map name [x y [dir 0-255]]");
+            if (x < 0) return say(std::string("this map needs a cell: map ") + m->name + " x y");
+            Level probe;
+            std::string e2;
+            if (!probe.load(lib, m->name, &e2)) return say(e2);
+            if (!standable(probe, x, y)) return say("that cell is solid or outside the map");
+            player.speed = 0;
+            gotoMap(*m, x, y, d);
+            return say(std::string("entered ") + m->name + " at " + str(x) + "," + str(y));
+        }
+        if (c == "clearitems") {
+            const int n = items.clearHeld(stats.form);
+            redrawHud();
+            return say(str(n) + " items removed");
+        }
+        if (c == "give") {
+            if (w.size() < 2) return say("give number or name (type items for the list)");
+            std::string want;
+            for (size_t i = 1; i < w.size(); ++i) want += (i > 1 ? " " : "") + w[i];
+            int id = 0;
+            const bool isNum = toInt(want, id);
+            const auto& ts = items.types();
+            int t = -1, hits = 0;
+            std::string names;
+            for (size_t i = 0; i < ts.size(); ++i) {
+                if (ts[i].id == 0 || ts[i].name.empty()) continue;
+                const std::string name = lowerAZ(ts[i].name);
+                if (isNum ? ts[i].id == id : name == want) {
+                    t = static_cast<int>(i), hits = 1;
+                    break;
+                }
+                if (!isNum && name.find(want) != std::string::npos) {
+                    t = static_cast<int>(i);
+                    ++hits;
+                    names += (names.empty() ? "" : ", ") + str(ts[i].id) + " " + name;
+                }
+            }
+            if (hits == 0) return say("no such item. type items for the list");
+            if (hits > 1) return say("which one? " + names);
+            const int it = items.create(t, sprites);
+            if (it < 0) return say("no free item slot (" + str(items.count()) + " / " + str(Items::kMax) + ")");
+            for (int i = 0; i < 8; ++i)
+                if (items.slot(stats.form, i) < 0) {
+                    items.slot(stats.form, i) = it;
+                    redrawHud();
+                    return say("got " + ts[t].name);
+                }
+            items.drop(it, player.x >> 16, player.y >> 16, sprites, collision, level);
+            return say("slots are full. " + ts[t].name + " is on the floor at your feet");
+        }
+    };
+    auto consoleKey = [&](SDL_Scancode sc, SDL_Keycode sym) {
+        switch (sc) {
+            case SDL_SCANCODE_ESCAPE: return console.close();
+            case SDL_SCANCODE_RETURN: case SDL_SCANCODE_KP_ENTER: return console.enter();
+            case SDL_SCANCODE_BACKSPACE: return console.backspace();
+            case SDL_SCANCODE_UP: return console.historyUp();
+            case SDL_SCANCODE_DOWN: return console.historyDown();
+            case SDL_SCANCODE_PAGEUP: return console.page(1, SH);
+            case SDL_SCANCODE_PAGEDOWN: return console.page(-1, SH);
+            case SDL_SCANCODE_KP_0: return console.type('0');
+            case SDL_SCANCODE_KP_MINUS: return console.type('-');
+            default: break;
+        }
+        if (sc >= SDL_SCANCODE_KP_1 && sc <= SDL_SCANCODE_KP_9)
+            return console.type(static_cast<char>('1' + (sc - SDL_SCANCODE_KP_1)));
+
+        if (sym >= 0x20 && sym <= 0x7E) console.type(static_cast<char>(sym));
+    };
+
     auto processInput = [&]() {
         SDL_Event ev;
         while (SDL_PollEvent(&ev)) {
@@ -1637,8 +1921,21 @@ int main(int argc, char** argv) {
                 const Uint16 mod = ev.key.keysym.mod;
 
                 if (down && !ev.key.repeat && sc == SDL_SCANCODE_F11) {
+                    console.close();
                     menu.toggleOpen();
                     player.fwd = player.back = player.strafeL = player.strafeR = player.turnL = player.turnR = false;
+                    continue;
+                }
+
+                if (down && !ev.key.repeat && sc == SDL_SCANCODE_F12 && !(useHud && hud.confirmOpen())) {
+                    menu.close();
+                    if (console.isOpen()) console.close();
+                    else console.open();
+                    player.fwd = player.back = player.strafeL = player.strafeR = player.turnL = player.turnR = false;
+                    continue;
+                }
+                if (console.isOpen()) {
+                    if (down) consoleKey(sc, ev.key.keysym.sym);
                     continue;
                 }
                 if (menu.isOpen()) {
@@ -1707,7 +2004,7 @@ int main(int argc, char** argv) {
                     if ((k == SDLK_MINUS && !shift) || k == SDLK_KP_MINUS) heightKey(2);
                 }
             }
-            if (ev.type == SDL_MOUSEBUTTONDOWN && !menu.isOpen() &&
+            if (ev.type == SDL_MOUSEBUTTONDOWN && !menu.isOpen() && !console.isOpen() &&
                 (ev.button.button == SDL_BUTTON_LEFT || ev.button.button == SDL_BUTTON_RIGHT)) {
                 const int b = ev.button.button == SDL_BUTTON_LEFT ? 1 : 2;
                 int sx = 0, sy = 0;
@@ -1738,6 +2035,11 @@ int main(int argc, char** argv) {
 
             if (useHud && hud.confirmOpen()) continue;
 
+            if (console.isOpen()) {
+                processInput();
+                continue;
+            }
+
             if ((!useHud || hud.gameRunning()) && !stats.dead) {
 
                 player.stateStep(level);
@@ -1755,6 +2057,10 @@ int main(int argc, char** argv) {
                 stats.tick();
 
                 events.run(&floorEvents);
+                if (god) {
+                    stats.f[stats.form].health = stats.f[stats.form].maxHealth;
+                    stats.syncPercent();
+                }
             }
 
             anim.tick();

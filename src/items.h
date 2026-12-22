@@ -44,6 +44,8 @@ struct Item {
     int32_t speed = 0;
     int32_t fall = 0;
     MoveBox box;
+    bool dev = false;
+    bool devFree = false;
     int sprite = -1;
 
     int32_t X = 0, Y = 0, Z = 0;
@@ -110,6 +112,12 @@ public:
     const Item& at(int i) const { return items_[i]; }
     int count() const { return static_cast<int>(items_.size()); }
     int currentMap() const { return map_; }
+
+    const std::vector<ItemType>& types() const { return types_; }
+
+    int create(int t, Sprites& sprites);
+
+    int clearHeld(int form);
 
 private:
     std::vector<ItemType> types_;

@@ -4,6 +4,9 @@
 #include <string>
 #include <vector>
 
+void devText(std::vector<uint8_t>& rgb, int w, int h, int x, int y, const std::string& s, uint8_t r, uint8_t g,
+             uint8_t b);
+
 class DebugMenu {
 public:
     struct Item {
