@@ -10,6 +10,7 @@ struct Player;
 class PlayerStats;
 
 class Items;
+class Monsters;
 
 struct FloorEvents {
     Player* player = nullptr;
@@ -17,6 +18,7 @@ struct FloorEvents {
     EventTable* events = nullptr;
     PlayerStats* stats = nullptr;
     Items* items = nullptr;
+    Monsters* monsters = nullptr;
 
     std::function<int()> page;
     std::function<void()> drawBars;

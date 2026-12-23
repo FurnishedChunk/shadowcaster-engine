@@ -2,6 +2,7 @@
 
 #include "items.h"
 #include "level.h"
+#include "monsters.h"
 #include "player.h"
 #include "stats.h"
 
@@ -321,6 +322,8 @@ void FloorEvents::removeWaterEvents() {
 }
 
 void FloorEvents::onEnterCell() {
+
+    if (monsters) monsters->leaveTrail(player->x >> 22, player->y >> 22);
 
     if (stats && stats->f[stats->form].health <= 0 && die) die();
     if (flyingState(*player)) return;

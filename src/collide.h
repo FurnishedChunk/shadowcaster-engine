@@ -47,6 +47,11 @@ public:
 
     bool hits(const Level& lv, int32_t centerX, int32_t centerY, const Box& box) const;
 
+    bool hitsWithPlayer(const Level& lv, int32_t centerX, int32_t centerY, const Box& box, const Box& player,
+                        int32_t px, int32_t py) const;
+
+    bool clearLine(int d, const Box& monster, const Box& player) const;
+
     void linkItem(int item, int cx, int cy);
     void unlinkItem(int item, int cx, int cy);
 
@@ -66,6 +71,7 @@ public:
 
 private:
     Box thingBox(const Level& lv, const Thing& t) const;
+    bool lineOpen(int x0, int y0, int x1, int y1) const;
 
     const Doors* doors_ = nullptr;
     const Objects* objects_ = nullptr;

@@ -1,5 +1,6 @@
 #include "collide.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 
@@ -364,4 +365,55 @@ bool Collision::hits(const Level& lv, int32_t centerX, int32_t centerY, const Bo
         }
     }
     return false;
+}
+
+bool Collision::hitsWithPlayer(const Level& lv, int32_t centerX, int32_t centerY, const Box& box, const Box& player,
+                               int32_t px, int32_t py) const {
+    if (hits(lv, centerX, centerY, box)) return true;
+    const int cx = centerX >> 22, cy = centerY >> 22, x = px >> 22, y = py >> 22;
+    return x >= cx - 1 && x <= cx + 1 && y >= cy - 1 && y <= cy + 1 && overlap(box, player);
+}
+
+bool Collision::clearLine(int d, const Box& m, const Box& p) const {
+
+    static const uint8_t kPick[8][8] = {
+        {0, 0, 1, 0, 0, 1, 1, 1}, {0, 0, 0, 0, 1, 1, 1, 1}, {0, 1, 0, 0, 1, 1, 1, 0}, {1, 0, 1, 0, 0, 1, 0, 1},
+        {1, 0, 0, 0, 1, 1, 0, 1}, {0, 0, 0, 0, 1, 1, 1, 1}, {0, 1, 0, 0, 1, 1, 1, 0}, {0, 1, 0, 1, 1, 0, 1, 0}};
+    const uint8_t* k = kPick[(d > 255 ? 255 : d) >> 5];
+    auto X = [](const Box& b, int hi) { return ((hi ? b.x1 : b.x0) >> 6) & 0xFF; };
+    auto Y = [](const Box& b, int hi) { return ((hi ? b.y1 : b.y0) >> 6) & 0xFF; };
+    return lineOpen(X(m, k[0]), Y(m, k[1]), X(p, k[2]), Y(p, k[3])) &&
+           lineOpen(X(m, k[4]), Y(m, k[5]), X(p, k[6]), Y(p, k[7]));
+}
+
+bool Collision::lineOpen(int x0, int y0, int x1, int y1) const {
+    const int ox = x1, oy = y1;
+    int dx = std::abs(x1 - x0), dy = std::abs(y1 - y0), sx = 1, sy = 1;
+    if (dx != 0 && dy != 0) {
+        if (dy > dx) sx = (dy + dx - 1) / dx;
+        if (dy < dx) sy = (dx + dy - 1) / dy;
+    }
+    while (true) {
+        if (x1 == x0) sx = 0;
+        if (y1 == y0) sy = 0;
+        if (Level::inMap(x1, y1)) {
+            size_t steps = 0;
+            for (int k = cells_[y1 * 32 + x1]; k >= 0; k = things_[k].next) {
+                const Thing& t = things_[k];
+                if (t.kind == 2) {
+                    if (x1 != std::min(x0, ox) && (t.flags & 0x40)) return false;
+                    if (y1 != std::min(y0, oy) && (t.flags & 0x20)) return false;
+                }
+                if (guardLoops && ++steps > things_.size()) break;
+            }
+        }
+        if (x1 == x0 && y1 == y0) return true;
+        if (sy != 0 && dy % sy == 0) y1 += y1 < y0 ? 1 : (y1 > y0 ? -1 : 0);
+        if (sx != 0 && dx % sx == 0) x1 += x1 < x0 ? 1 : (x1 > x0 ? -1 : 0);
+        dx = std::abs(x1 - x0);
+        dy = std::abs(y1 - y0);
+        if (sx != sy && (x1 != x0 || y1 != y0)) sx = dx, sy = dy;
+        if (dx > 0 && sx > dx) --sx;
+        if (dy > 0 && sy > dy) --sy;
+    }
 }

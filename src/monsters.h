@@ -5,6 +5,7 @@
 #include <string>
 
 #include "collide.h"
+#include "game_random.h"
 #include "level_state.h"
 #include "sprites.h"
 
@@ -82,6 +83,13 @@ struct Monster {
     int sprite = -1;
 };
 
+struct MonsterTarget {
+    int32_t x = 0, y = 0, z = 0;
+    int angle16 = 0;
+    Box box;
+    bool scared = false;
+};
+
 class Monsters {
 public:
     static constexpr int kMax = 42, kMaxTypes = 9;
@@ -91,6 +99,14 @@ public:
     void save(ChunkFile::Writer& w) const;
 
     void restore(ChunkFile::Reader& r);
+
+    void tick(const MonsterTarget& p, Collision& col, const Level& lv, GameRandom& rng);
+
+    void leaveTrail(int cx, int cy) {
+        if (cx >= 0 && cy >= 0 && cx < 32 && cy < 32) trail_[cx * 32 + cy] = 3000;
+    }
+    void saveExtra(ChunkFile::Writer& w) const;
+    void restoreExtra(ChunkFile::Reader& r);
 
     std::array<Monster, kMax>& list() { return list_; }
     const std::array<Monster, kMax>& list() const { return list_; }
@@ -107,6 +123,39 @@ private:
     void loadTypes(const LibArchive& lib, Catalogs& cat, const std::string& levelName);
     void loadMonsters(const LibArchive& lib, const std::string& levelName, const Level& lv);
     void hideFrame(int i);
+
+    struct Ctx {
+        const MonsterTarget& p;
+        Collision& col;
+        const Level& lv;
+        GameRandom& rng;
+    };
+    void setMode(Monster& m, int mode);
+    void think(Monster& m, const Ctx& c);
+    void act(int i, const Ctx& c);
+    void animate(int i, const Ctx& c);
+    void show(Monster& m, int pic, int n);
+    bool step(Monster& m, int dir, int32_t speed, int32_t up, const Ctx& c);
+    void turnA(Monster& m, const Ctx& c);
+    void chase(int i, const Ctx& c);
+    void flee(int i, const Ctx& c);
+    void circle(int i, const Ctx& c);
+    void patrol(int i, const Ctx& c);
+    void wander(int i, const Ctx& c);
+    void cast(Monster& m, const Ctx& c);
+    void removeDead(int i, bool hidePic, const Ctx& c);
+    int32_t distance(const Monster& m, const Ctx& c) const;
+    bool sees(const Monster& m, const Ctx& c) const;
+    int trail(int x, int y) const {
+        const int k = x * 32 + y;
+        return k >= 0 && k < 1024 ? trail_[k] : 0;
+    }
+
+    std::array<uint16_t, 1024> trail_{};
+    std::array<uint16_t, kMax> regen1_{}, regen2_{};
+
+    std::array<uint8_t, 9> fleeDir_{96, 64, 32, 128, 0, 0, 160, 192, 224};
+    int fleeGoal_ = 0;
 
     std::array<MonsterType, kMaxTypes> types_{};
     std::array<Monster, kMax> list_{};

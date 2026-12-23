@@ -269,6 +269,7 @@ int main(int argc, char** argv) {
     floorEvents.events = &events;
     floorEvents.stats = &stats;
     floorEvents.items = &items;
+    floorEvents.monsters = &monsters;
     player.onStep = [](void* ctx) { static_cast<FloorEvents*>(ctx)->onEnterCell(); };
     player.onWater = [](void* ctx) { static_cast<FloorEvents*>(ctx)->createWater(); };
     player.onShock = [](void* ctx) { static_cast<FloorEvents*>(ctx)->createShock(); };
@@ -356,6 +357,11 @@ int main(int argc, char** argv) {
         }
         {
             ChunkFile::Writer w;
+            monsters.saveExtra(w);
+            cf.put("MONX", 1, w);
+        }
+        {
+            ChunkFile::Writer w;
             const auto st = collision.wallRecords();
             w.u16(static_cast<uint16_t>(st.size()));
             for (const auto& k : st) {
@@ -404,6 +410,7 @@ int main(int argc, char** argv) {
             for (auto* a : {&level.B, &level.D, &level.F, &level.H}) r.bytes(a->data(), a->size());
         }
         if (restoring.get("MONS", r)) monsters.restore(r);
+        if (restoring.get("MONX", r)) monsters.restoreExtra(r);
         if (restoring.get("DOOR", r)) {
             std::vector<Doors::Saved> st(r.u16());
             for (auto& d : st) {
@@ -2255,6 +2262,15 @@ int main(int argc, char** argv) {
                 player.stateStep(level);
 
                 collision.burnTick(level, wallFire);
+
+                MonsterTarget target;
+                target.x = player.x;
+                target.y = player.y;
+                target.z = player.z;
+                target.angle16 = player.angle;
+                target.box = makeBox(player.x, player.y, player.z, player.boxW, player.boxD, player.boxH);
+                target.scared = stats.flag674CC != 0;
+                monsters.tick(target, collision, level, rng);
 
                 items.tick(sprites, collision, level);
 

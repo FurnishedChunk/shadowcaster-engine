@@ -10,14 +10,14 @@ A from-scratch, native Windows engine for the DOS game *Shadow Caster*. It is wr
 
 ## Status
 
-In development, and **not playable from start to finish yet**. You can explore the levels, but the enemies do not move or fight yet, and there is no sound and no saved games.
+In development, and **not playable from start to finish yet**. You can explore the levels, but the enemies cannot fight yet, and there is no sound and no saved games.
 
 Working:
 
 - all 23 maps, with walls, floors, ceilings, slopes, sky, light levels and animated textures
 - walking, turning and strafing, with collision against walls, doors and objects
 - doors, map objects and obelisks
-- the enemies of every map, standing in place
+- the enemies of every map: they notice you, follow your trail, patrol and wander, but cannot hurt you yet
 - the status screen (both layouts), messages and the options page
 - picking up, dropping and throwing items, inventory slots, and health and power items
 - morphing into all six forms, each with its own speed, eye height and health, including the two flying forms
@@ -28,7 +28,7 @@ Working:
 
 Not implemented yet:
 
-- enemy movement and combat, including weapons, wands and the skills of each form
+- combat, including weapons, wands and the skills of each form
 - sound and music
 - save and load
 - the automap and the inventory list page

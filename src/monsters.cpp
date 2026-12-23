@@ -39,6 +39,8 @@ void Monsters::load(const LibArchive& lib, Catalogs& cat, const std::string& lev
                     Sprites& sprites) {
     sprites_ = &sprites;
     list_.fill(Monster{});
+    regen1_.fill(0);
+    trail_.fill(0);
     loadTypes(lib, cat, levelName);
     loadMonsters(lib, levelName, lv);
 }
