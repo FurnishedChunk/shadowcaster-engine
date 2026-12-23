@@ -5,6 +5,7 @@
 
 #include "door.h"
 #include "level.h"
+#include "monsters.h"
 #include "objects.h"
 #include "sprites.h"
 
@@ -26,10 +27,11 @@ bool overlap(const Box& a, const Box& b) {
     return true;
 }
 
-void Collision::build(const Level& lv, const Doors* doors, const Objects* objects,
+void Collision::build(const Level& lv, const Doors* doors, const Objects* objects, const Monsters* monsters,
                       const std::vector<WallRecord>* walls) {
     doors_ = doors;
     objects_ = objects;
+    monsters_ = monsters;
     things_.clear();
     itemThing_.clear();
     burn_.fill(Burn{});
@@ -60,6 +62,21 @@ void Collision::build(const Level& lv, const Doors* doors, const Objects* object
             const int i = y * 32 + x;
             if (lv.G[i] != 0) add(x, y, 0xC0, lv.G[i]);
             if (lv.E[i] != 0) add(x, y, 0xA0, lv.E[i]);
+        }
+    }
+
+    monThing_.clear();
+    if (monsters) {
+        monThing_.assign(Monsters::kMax, -1);
+        for (int i = 0; i < Monsters::kMax; ++i) {
+            const Monster& m = monsters->list()[i];
+            if (!Monsters::alive(m)) continue;
+            monThing_[i] = static_cast<int>(things_.size());
+            Thing t;
+            t.kind = 4;
+            t.ref = i;
+            things_.push_back(t);
+            if (!monsters->hidden()) linkMonster(i, m.X >> 22, m.Y >> 22);
         }
     }
     if (doors) {
@@ -248,6 +265,16 @@ void Collision::unlinkObject(int k, int cx, int cy) {
     pull(objThing_[k], cx, cy);
 }
 
+void Collision::linkMonster(int i, int cx, int cy) {
+    if (i < 0 || i >= static_cast<int>(monThing_.size()) || monThing_[i] < 0 || !Level::inMap(cx, cy)) return;
+    push(monThing_[i], cx, cy);
+}
+
+void Collision::unlinkMonster(int i, int cx, int cy) {
+    if (i < 0 || i >= static_cast<int>(monThing_.size()) || monThing_[i] < 0 || !Level::inMap(cx, cy)) return;
+    pull(monThing_[i], cx, cy);
+}
+
 void Collision::unlinkItem(int item, int, int) {
     if (item < 0 || item >= static_cast<int>(itemThing_.size()) || itemThing_[item] < 0) return;
     int& cell = things_[itemThing_[item]].cell;
@@ -298,6 +325,7 @@ Box Collision::thingBox(const Level& lv, const Thing& t) const {
         const SpriteFrame& f = objects_->sprites()->at(o.sprite);
         return makeBox(f.X, f.Y, f.Z, o.w, o.d, o.h);
     }
+    if (t.kind == 4) return monsters_ && t.ref >= 0 ? monsters_->list()[t.ref].box : b;
 
     if (t.kind != 2 || !(t.flags & 0x80)) return b;
     const int sx = t.cx * 64, sy = t.cy * 64;

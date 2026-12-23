@@ -30,6 +30,7 @@
 #include "door.h"
 #include "game_random.h"
 #include "hud.h"
+#include "monsters.h"
 #include "objects.h"
 #include "morph_picture.h"
 #include "movie.h"
@@ -258,6 +259,7 @@ int main(int argc, char** argv) {
     Sprites sprites;
     Objects objects;
     objects.setEvents(&events);
+    Monsters monsters;
     player.col = &collision;
     renderer.setDoors(&doors);
     renderer.setSprites(&sprites);
@@ -349,6 +351,11 @@ int main(int argc, char** argv) {
         }
         {
             ChunkFile::Writer w;
+            monsters.save(w);
+            cf.put("MONS", 1, w);
+        }
+        {
+            ChunkFile::Writer w;
             const auto st = collision.wallRecords();
             w.u16(static_cast<uint16_t>(st.size()));
             for (const auto& k : st) {
@@ -396,6 +403,7 @@ int main(int argc, char** argv) {
                 for (uint16_t& v : *a) v = r.u16();
             for (auto* a : {&level.B, &level.D, &level.F, &level.H}) r.bytes(a->data(), a->size());
         }
+        if (restoring.get("MONS", r)) monsters.restore(r);
         if (restoring.get("DOOR", r)) {
             std::vector<Doors::Saved> st(r.u16());
             for (auto& d : st) {
@@ -509,12 +517,14 @@ int main(int argc, char** argv) {
         items.leaveMap(sprites);
         sprites.clear();
         items.rebuildHeld(cat, sprites);
+        monsters.load(lib, cat, m.name, level, sprites);
         objects.load(lib, cat, m.name, level, sprites, &err);
 
         if (!firstVisit && !restoreLevelEarly(m.name)) return false;
 
         objects.createMorphObject(level);
         morphPicture.prepare();
+        monsters.applyHidden();
 
         std::vector<Collision::WallRecord> walls;
         bool haveWalls = false;
@@ -527,7 +537,7 @@ int main(int argc, char** argv) {
                 w.flags = wr.u16();
             }
         }
-        collision.build(level, &doors, &objects, haveWalls ? &walls : nullptr);
+        collision.build(level, &doors, &objects, &monsters, haveWalls ? &walls : nullptr);
 
         items.enterMap(m.number, firstVisit, m.name, lib, cat, sprites, collision, level);
 
@@ -998,6 +1008,7 @@ int main(int argc, char** argv) {
             if (mi.number == number) return &mi;
         return nullptr;
     };
+    bool loadingLeft = false;
     auto scriptEnter = [&](int cx, int cy, int dir, int dest) {
 
         items.var79 = 0;
@@ -1073,18 +1084,26 @@ int main(int argc, char** argv) {
         player.enterMap(sg.v62);
         drainInput();
 
-        if (loading && !keep) {
+        auto leaveLoading = [&]() {
+            loadingLeft = false;
             fadeOut(35);
             waitWhile([&]() { return fader.mode != 0; }, nullptr);
             hud.redrawPageAfterLoading();
             front.assign(front.size(), 0);
             fadeIn(35, basePal.data());
+        };
+        if (loading && !keep) {
+            leaveLoading();
         } else {
+            loadingLeft = loading;
             events.run(&floorEvents);
+
+            if (loadingLeft) leaveLoading();
         }
     };
 
     auto enterGameScreen = [&](int s, bool wasMode13) {
+        loadingLeft = false;
 
         items.var79 = 0;
         player.lastStepDir = 0;
@@ -1820,6 +1839,7 @@ int main(int argc, char** argv) {
                 {"tp", "move in map", "tp x y [dir]",
                  "move inside this map. dir is 0-255: 0 east, 64 north, 128 west, 192 south"},
                 {"noclip", "ignore walls", "noclip", "walk through walls (on/off)"},
+                {"monsters", "hide monsters", "monsters [on / off]", "list the monsters here, or take them away while you explore"},
                 {"pos", "show position", "pos", "show the position, state and floor"},
                 {"items", "list items", "items [word]", "list the item types. example: items wand"},
                 {"give", "get an item", "give number / give name", "get an item. example: give 45"},
@@ -1911,6 +1931,31 @@ int main(int argc, char** argv) {
         if (c == "noclip") {
             player.noclip = !player.noclip;
             return say(player.noclip ? "noclip on" : "noclip off");
+        }
+
+        if (c == "monsters" || c == "nomonsters") {
+            const std::string want = c == "nomonsters" ? "off" : w.size() > 1 ? w[1] : "";
+            if (want == "on" || want == "off") {
+                const Box b = makeBox(player.x, player.y, player.z, player.boxW, player.boxD, player.boxH);
+                if (!monsters.setHidden(want == "off", collision, b)) return say("a monster stands here. move away first");
+            } else if (!want.empty()) {
+                return say("monsters on / monsters off");
+            }
+            int total = 0;
+            for (const Monster& m : monsters.list()) total += Monsters::alive(m) ? 1 : 0;
+            say(std::string("monsters ") + (monsters.hidden() ? "off" : "on") + ", " + str(total) + " in this map");
+            std::string line;
+            for (int k = 0; k < Monsters::kMaxTypes; ++k) {
+                int n = 0;
+                for (const Monster& m : monsters.list())
+                    if (Monsters::alive(m) && m.type == k) ++n;
+                if (n == 0) continue;
+                const std::string t = str(n) + " " + monsters.type(k).name;
+                if (line.size() + t.size() + 2 > 52) say(line), line.clear();
+                line += (line.empty() ? "" : "  ") + t;
+            }
+            if (!line.empty()) say(line);
+            return;
         }
 
         static const char* kPlayOnly[] = {"forms", "morph", "power", "health", "map", "tp", "give", "clearitems", "kill"};

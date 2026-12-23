@@ -10,13 +10,14 @@ A from-scratch, native Windows engine for the DOS game *Shadow Caster*. It is wr
 
 ## Status
 
-In development, and **not playable from start to finish yet**. You can explore the levels, but there are no enemies, no sound and no saved games.
+In development, and **not playable from start to finish yet**. You can explore the levels, but the enemies do not move or fight yet, and there is no sound and no saved games.
 
 Working:
 
 - all 23 maps, with walls, floors, ceilings, slopes, sky, light levels and animated textures
 - walking, turning and strafing, with collision against walls, doors and objects
 - doors, map objects and obelisks
+- the enemies of every map, standing in place
 - the status screen (both layouts), messages and the options page
 - picking up, dropping and throwing items, inventory slots, and health and power items
 - morphing into all six forms, each with its own speed, eye height and health, including the two flying forms
@@ -27,7 +28,7 @@ Working:
 
 Not implemented yet:
 
-- enemies and combat, including weapons, wands and the skills of each form
+- enemy movement and combat, including weapons, wands and the skills of each form
 - sound and music
 - save and load
 - the automap and the inventory list page
@@ -45,6 +46,7 @@ These are bugs in the original game that this engine fixes. The fixes are always
 | If you die on lava and start a new game, lava stops working: it no longer hurts you or slows you down. Acid, mud and mana springs have the same problem, and so can water and quicksand. | Special floors work normally in every new game. |
 | Leaving a map while one of these floors, or a shock floor, is affecting you stops that kind of floor from working on the next map. | Special floors keep working after you change maps. |
 | Leaving a map while slowed down by mud or lava leaves you walking backward and strafing slowly. | Your speed is restored when you change maps. |
+| Some teleporters expect a movie to start where you arrive. If you reach one of them again after its movie has played, the loading picture and its colors stay on the screen. | The normal screen and colors come back. |
 
 Other quirks of the original are kept on purpose.
 

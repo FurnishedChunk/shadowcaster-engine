@@ -7,6 +7,7 @@
 struct Level;
 class Doors;
 class Objects;
+class Monsters;
 
 struct Box {
     int x0 = 0, x1 = 0, y0 = 0, y1 = 0, z0 = 0, z1 = 0;
@@ -34,7 +35,7 @@ public:
     struct WallRecord {
         uint16_t cell = 0, flags = 0;
     };
-    void build(const Level& lv, const Doors* doors, const Objects* objects,
+    void build(const Level& lv, const Doors* doors, const Objects* objects, const Monsters* monsters,
                const std::vector<WallRecord>* walls = nullptr);
     std::vector<WallRecord> wallRecords() const;
 
@@ -58,6 +59,9 @@ public:
     void linkObject(int k, int cx, int cy);
     void unlinkObject(int k, int cx, int cy);
 
+    void linkMonster(int i, int cx, int cy);
+    void unlinkMonster(int i, int cx, int cy);
+
     bool guardLoops = false;
 
 private:
@@ -65,10 +69,12 @@ private:
 
     const Doors* doors_ = nullptr;
     const Objects* objects_ = nullptr;
+    const Monsters* monsters_ = nullptr;
     std::vector<Thing> things_;
 
     std::array<int, 1024> cells_{};
     std::vector<int> objThing_;
+    std::vector<int> monThing_;
     void push(int ti, int cx, int cy);
     void pull(int ti, int cx, int cy);
 
