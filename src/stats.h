@@ -76,6 +76,8 @@ public:
 
     void tick();
 
+    void addExp(int e, float difficulty);
+
     bool use(int useType, int x, int y, int selectedHand);
 
     void eat(int x, int y, int selectedHand);
@@ -90,6 +92,7 @@ private:
     Sprites* sprites_ = nullptr;
     const int* selectedHand_ = nullptr;
     void message(const std::string& s);
+    bool gainExp(int n, int score, int exp);
     void strengthEffect(bool on);
     int spellLevel(int useType, int selectedHand) const;
     static void healthEvent(Event& e, void* ctx);

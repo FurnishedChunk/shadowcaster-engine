@@ -20,6 +20,10 @@ struct Level {
 
     bool setTile(int x, int y, int kind, int value);
 
+    void setFloorHeight(int x0, int x1, int y0, int y1, int h);
+
+    void addCeilingHeight(int x0, int x1, int y0, int y1, int h);
+
     static bool inMap(int x, int y) { return x >= 0 && y >= 0 && x < 32 && y < 32; }
     uint16_t a(int x, int y) const { return inMap(x, y) ? A[y * 32 + x] : 0; }
     uint16_t c(int x, int y) const { return inMap(x, y) ? C[y * 32 + x] : 0; }

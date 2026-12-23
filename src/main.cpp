@@ -24,15 +24,18 @@
 #include "lib_archive.h"
 #include "player.h"
 #include "collide.h"
+#include "book_text.h"
 #include "console.h"
 #include "debug_menu.h"
 #include "door.h"
 #include "game_random.h"
 #include "hud.h"
 #include "objects.h"
+#include "morph_picture.h"
 #include "movie.h"
 #include "items.h"
 #include "level_state.h"
+#include "script_motion.h"
 #include "scripts.h"
 #include "stats.h"
 #include "sprites.h"
@@ -273,12 +276,17 @@ int main(int argc, char** argv) {
         int id;
         EventHandler fn;
     };
+    const int wallFire = cat.find("wall_fire1") - renderer.startwalls;
+    ScriptMotion motion(events, level, objects, sprites, collision);
+    PictureMorph morphPicture(cat, events, objects, sprites, collision);
     const HandlerEntry kHandlers[] = {
         {2, Scripts::counterHandlerFn()}, {6, Doors::openHandler()},       {7, Doors::closeHandler()},
         {8, Hud::timedHandler()},         {19, PlayerStats::healthHandler()}, {22, PlayerStats::powerHandler()},
         {45, manaHandler()},              {47, mudHandler()},              {48, acidHandler()},
         {49, lavaHandler()},              {50, waterHandler()},            {53, shockHandler()},
-        {43, Objects::obeliskHandler()},  {51, PlayerStats::lightHandler()},
+        {1, ScriptMotion::slideHandler()}, {3, ScriptMotion::floorHandler()},
+        {4, ScriptMotion::ceilingHandler()}, {5, ScriptMotion::wallHandler()},
+        {42, PictureMorph::handler()},    {43, Objects::obeliskHandler()},  {51, PlayerStats::lightHandler()},
         {52, Scripts::scriptHandler()},
     };
     auto handlerId = [&](EventHandler fn) -> int {
@@ -335,8 +343,19 @@ int main(int argc, char** argv) {
                 w.i32(o.Y);
                 w.i32(o.Z);
                 w.u8(o.dirs);
+                w.u8(o.flags);
             }
-            cf.put("OBJS", 1, w);
+            cf.put("OBJS", 2, w);
+        }
+        {
+            ChunkFile::Writer w;
+            const auto st = collision.wallRecords();
+            w.u16(static_cast<uint16_t>(st.size()));
+            for (const auto& k : st) {
+                w.u16(k.cell);
+                w.u16(k.flags);
+            }
+            cf.put("WALL", 1, w);
         }
         {
             ChunkFile::Writer w;
@@ -356,8 +375,9 @@ int main(int argc, char** argv) {
                 w.u16(static_cast<uint16_t>(i));
                 w.u16(static_cast<uint16_t>(id));
                 for (int32_t v : {e.kind, e.count, e.v09, e.v0D, e.v11, e.v15}) w.i32(v);
+                for (int32_t v : e.args) w.i32(v);
             }
-            cf.put("EVNT", 1, w);
+            cf.put("EVNT", 2, w);
         }
         std::string e2;
         if (!cf.write(states.pathFor(name), &e2)) std::fprintf(stderr, "%s\n", e2.c_str());
@@ -384,7 +404,9 @@ int main(int argc, char** argv) {
             }
             doors.restoreState(st);
         }
-        if (restoring.get("OBJS", r)) {
+        uint16_t objVersion = 0;
+        if (restoring.get("OBJS", r, &objVersion) && objVersion == 2) {
+            objects.createMorphObject(level);
             std::vector<Objects::Saved> st(r.u16());
             for (auto& o : st) {
                 o.used = r.u8() != 0;
@@ -393,6 +415,7 @@ int main(int argc, char** argv) {
                 o.Y = r.i32();
                 o.Z = r.i32();
                 o.dirs = r.u8();
+                o.flags = r.u8();
             }
             objects.restoreState(st);
         }
@@ -415,7 +438,8 @@ int main(int argc, char** argv) {
             renderer.setViewDist(vd);
             renderer.setOutdoor(r.u8() == 0);
         }
-        if (restoring.get("EVNT", r)) {
+        uint16_t evVersion = 1;
+        if (restoring.get("EVNT", r, &evVersion)) {
             events.clearAll();
             hud.eventsCleared();
             const int used = r.i32();
@@ -430,6 +454,8 @@ int main(int argc, char** argv) {
                 tmp.v0D = r.i32();
                 tmp.v11 = r.i32();
                 tmp.v15 = r.i32();
+                if (evVersion >= 2)
+                    for (int32_t& v : tmp.args) v = r.i32();
                 if (i < 0 || i >= EventTable::kMax) continue;
                 for (const HandlerEntry& h : kHandlers)
                     if (h.id == id) tmp.handler = h.fn;
@@ -444,6 +470,11 @@ int main(int argc, char** argv) {
                     case 19:
                     case 22:
                     case 51: e.owner = &stats; break;
+                    case 1:
+                    case 3:
+                    case 4:
+                    case 5: e.owner = &motion; break;
+                    case 42: e.owner = &morphPicture; break;
                     case 43: e.owner = objects.eventOwner(); break;
                     default: break;
                 }
@@ -482,7 +513,21 @@ int main(int argc, char** argv) {
 
         if (!firstVisit && !restoreLevelEarly(m.name)) return false;
 
-        collision.build(level, &doors, &objects);
+        objects.createMorphObject(level);
+        morphPicture.prepare();
+
+        std::vector<Collision::WallRecord> walls;
+        bool haveWalls = false;
+        ChunkFile::Reader wr;
+        if (!firstVisit && restoring.get("WALL", wr)) {
+            haveWalls = true;
+            walls.resize(wr.u16());
+            for (auto& w : walls) {
+                w.cell = wr.u16();
+                w.flags = wr.u16();
+            }
+        }
+        collision.build(level, &doors, &objects, haveWalls ? &walls : nullptr);
 
         items.enterMap(m.number, firstVisit, m.name, lib, cat, sprites, collision, level);
 
@@ -887,8 +932,12 @@ int main(int argc, char** argv) {
             SDL_Delay(1);
         }
     };
+
+    BookTexts bookTexts;
+    const bool haveBook = loadBookTexts(opt.dataDir, bookTexts);
     if (useHud) {
         hud.setItems(&items);
+        hud.setOnTextClosed([&]() { sg.v88 = 1; });
 
         hud.setOnEat([&](int x, int y) { stats.eat(x - hud.viewLeft(), y - hud.viewTop(), selectedHand); });
         SDL_ShowCursor(SDL_DISABLE);
@@ -1387,6 +1436,47 @@ int main(int argc, char** argv) {
                     if (items.at(it).sprite >= 0) sprites.at(items.at(it).sprite).owner = -1;
                     return true;
                 }
+                case 8:
+                    motion.placeObject(objects.findByEditor(arg(0) & 0xFF), arg(1), arg(2), arg(3));
+                    return true;
+                case 20:
+                    motion.startSlide(a);
+                    return true;
+                case 23:
+                    motion.startFloor(a);
+                    return true;
+                case 24:
+                    motion.startCeiling(a);
+                    return true;
+                case 28:
+                    collision.startBurn(arg(0), arg(1), arg(2));
+                    return true;
+                case 25:
+                    motion.startWallBottom(a);
+                    return true;
+                case 40:
+                    stats.addExp(arg(0), hud.difficulty());
+                    return true;
+                case 31:
+                    if (arg(0) != 0 || arg(2) != 0) {
+                        console.print("script command 31 with a monster is not implemented yet");
+                        return true;
+                    }
+                    morphPicture.start(objects.findByEditor(arg(1) & 0xFF), objects.findByEditor(arg(3) & 0xFF), arg(5),
+                                       arg(4));
+                    return true;
+                case 36: {
+                    const int n = arg(0) - kFirstBookText;
+                    if (!useHud || !haveBook || n < 0 || n >= kBookTexts) {
+
+                        if (!haveBook && n == 0) console.print("credits text not found in the game folder. page skipped");
+                        sg.v88 = 1;
+                        return true;
+                    }
+                    sg.v88 = 0;
+                    hud.openText(bookTexts[n]);
+                    return true;
+                }
                 case 41:
                     playInterlude(arg(0));
                     return true;
@@ -1757,7 +1847,7 @@ int main(int argc, char** argv) {
                 }
                 console.printMarked(line);
             }
-            console.printMarked("details: " + M + "help tp" + M + "   scroll: page up / page down");
+            console.printMarked("details: " + M + "help tp" + M + "  scroll: pgup / pgdn  " + M + "ctrl+v" + M + ": paste");
             return;
         }
         if (c == "clear") return console.clear();
@@ -1828,7 +1918,7 @@ int main(int argc, char** argv) {
         for (const char* k : kPlayOnly) known = known || c == k;
         if (!known) return say("unknown command: " + c + "  (type help)");
         if (stats.dead) return say("you are dead. start a new game first");
-        if (useHud && !(hud.gameRunning() && hud.viewShown())) return say("close the options page first");
+        if (useHud && !(hud.gameRunning() && hud.viewShown())) return say("close the page first");
 
         if (c == "forms") {
             for (int n = 1; n < 7; ++n) stats.allowMorph(n);
@@ -1943,7 +2033,17 @@ int main(int argc, char** argv) {
             return say("slots are full. " + ts[t].name + " is on the floor at your feet");
         }
     };
-    auto consoleKey = [&](SDL_Scancode sc, SDL_Keycode sym) {
+    auto consoleKey = [&](SDL_Scancode sc, SDL_Keycode sym, Uint16 mod) {
+
+        if (((mod & KMOD_CTRL) && sym == SDLK_v) || ((mod & KMOD_SHIFT) && sc == SDL_SCANCODE_INSERT)) {
+            if (char* t = SDL_GetClipboardText()) {
+                const std::string text = t;
+                SDL_free(t);
+                console.paste(text);
+            }
+            return;
+        }
+        if ((mod & KMOD_CTRL) && sym >= 0x20 && sym <= 0x7E) return;
         switch (sc) {
             case SDL_SCANCODE_ESCAPE: return console.close();
             case SDL_SCANCODE_RETURN: case SDL_SCANCODE_KP_ENTER: return console.enter();
@@ -1986,7 +2086,7 @@ int main(int argc, char** argv) {
                     continue;
                 }
                 if (console.isOpen()) {
-                    if (down) consoleKey(sc, ev.key.keysym.sym);
+                    if (down) consoleKey(sc, ev.key.keysym.sym, mod);
                     continue;
                 }
                 if (menu.isOpen()) {
@@ -2010,6 +2110,20 @@ int main(int argc, char** argv) {
                         if (sc == SDL_SCANCODE_ESCAPE) ch = 27;
                         hud.optionsKey(ch, (mod & KMOD_SHIFT) != 0, (mod & KMOD_CTRL) != 0, (mod & KMOD_ALT) != 0);
                     }
+                    continue;
+                }
+
+                if (useHud && hud.textShown()) {
+                    setKey(player, sc, down);
+                    if (down && !ev.key.repeat &&
+                        (sc == SDL_SCANCODE_RETURN || sc == SDL_SCANCODE_KP_ENTER || sc == SDL_SCANCODE_SPACE)) {
+                        int mx = 0, my = 0, sx = 0, sy = 0;
+                        SDL_GetMouseState(&mx, &my);
+                        toScreen(mx, my, sx, sy);
+                        hud.click(sx, sy, sc == SDL_SCANCODE_SPACE ? 2 : 1, selectedHand, events);
+                    }
+                    if (down && ((sc == SDL_SCANCODE_Q && (mod & KMOD_CTRL)) || (sc == SDL_SCANCODE_X && (mod & KMOD_ALT))))
+                        hud.askQuit();
                     continue;
                 }
 
@@ -2094,6 +2208,8 @@ int main(int argc, char** argv) {
             if ((!useHud || hud.gameRunning()) && !stats.dead) {
 
                 player.stateStep(level);
+
+                collision.burnTick(level, wallFire);
 
                 items.tick(sprites, collision, level);
 

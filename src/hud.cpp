@@ -245,6 +245,9 @@ void Hud::setupGroups() {
     groups_[5].x0 = 0, groups_[5].y0 = 189, groups_[5].x1 = 248, groups_[5].y1 = 199;
     groups_[5].b = {btn(0, 189, 248, 199, 0, kNone, kNone)};
 
+    groups_[6].x0 = 0, groups_[6].y0 = 0, groups_[6].x1 = 319, groups_[6].y1 = 199;
+    groups_[6].b = {btn(0, 156, 225, 199, 0, kText, kText), btn(0, 0, 320, 199, 1, kText, kText)};
+
     Group& g10 = groups_[10];
     g10.x0 = 257, g10.y0 = 0, g10.x1 = 319, g10.y1 = 199;
     g10.b = {btn(260, 5, 262, 44, -1, kBar, kBar),         btn(315, 5, 317, 44, -2, kBar, kBar),
@@ -294,6 +297,10 @@ void Hud::openPage(int page) {
     page_ = page;
     if (page == 1) {
         for (int g : {1, 0, 2, 3, 4}) groups_[g].enabled = groups_[g].dirty = true;
+    } else if (page == 3 || page == 4) {
+
+        groups_[6].enabled = true;
+        if (page == 4) groups_[5].enabled = true;
     } else if (page == 5) {
         groups_[8].enabled = groups_[8].dirty = true;
     } else {
@@ -468,6 +475,9 @@ bool Hud::click(int x, int y, int button, int& selectedHand, EventTable& events)
                     break;
                 case kMorph:
                     if (onMorph_) onMorph_(b.num);
+                    break;
+                case kText:
+                    advanceText();
                     break;
                 case kOptSound:
                     if (diffOpen_) break;
@@ -1067,6 +1077,54 @@ void Hud::drawHandGroupsNow() {
         drawGroup(13, last_);
         drawGroup(panel_ == 1 ? 11 : 10, last_);
     }
+}
+
+void Hud::openText(const std::string& text) {
+    if (page_ != 1 && page_ != 2) return;
+    prevPage_ = page_;
+    text_ = text;
+    textLeft_ = 320;
+    drawTextPage();
+}
+
+void Hud::drawTextPage() {
+    viewShown_ = false;
+    gameRunning_ = false;
+    textMore_ = true;
+    const bool one = page_ == 1;
+    openPage(one ? 3 : 4);
+    if (maintalk_ < 0) maintalk_ = cat_->find("maintalk");
+    drawPic(maintalk_, one ? 0 : 12, one ? 156 : 145, false);
+    const int x = one ? 9 : 21;
+    int y = one ? 160 : 149;
+    for (int line = 0; line < 4 && textMore_; ++line, y += 10) {
+        tx_ = x;
+        ty_ = y;
+        if (textLeft_ < 42) {
+            drawText(text_);
+            textMore_ = false;
+            textLeft_ = 0;
+        } else {
+            drawText(text_.substr(0, 42));
+            text_.erase(0, 42);
+            textLeft_ -= 42;
+        }
+    }
+}
+
+void Hud::advanceText() {
+    page_ = prevPage_;
+    if (textMore_) {
+        drawTextPage();
+        return;
+    }
+
+    gameRunning_ = true;
+    viewShown_ = true;
+    openPage(prevPage_);
+    text_.clear();
+    textLeft_ = 0;
+    if (onTextClosed_) onTextClosed_();
 }
 
 void Hud::hline(int x, int y, int len, uint8_t c) {

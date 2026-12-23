@@ -1,4 +1,8 @@
 #include "stats.h"
+
+#include <cmath>
+
+#include <algorithm>
 #include "render.h"
 
 #include <cstdio>
@@ -118,6 +122,31 @@ bool PlayerStats::setForm(int n, GameRandom& rng) {
     if (hud_) hud_->setShownHealth(f[n].health);
 
     return true;
+}
+
+bool PlayerStats::gainExp(int n, int score, int exp) {
+    Form& x = f[n];
+    x.v20 += score;
+    x.exp += exp;
+    if (x.exp < x.nextExp) return false;
+
+    ++x.level;
+    x.maxHealth = kHpPerLevel[n] * x.level;
+    x.health = std::min(x.health + kHpPerLevel[n], x.maxHealth);
+    x.nextExp += static_cast<int>(kExpCoef[n] * std::ldexp(1.0, x.level));
+    if (n == 0) {
+        maxPower = x.level * 25;
+        power = std::min(power + 25, maxPower);
+    }
+    return true;
+}
+
+void PlayerStats::addExp(int e, float difficulty) {
+    const int score = static_cast<int>(static_cast<double>(e) * difficulty * 10.0);
+    const int exp = static_cast<int>(static_cast<double>(e) / difficulty);
+    if (gainExp(form, score, exp)) message("YOU FEEL A SURGE OF LIFE AND POWER.");
+    if (form != 0) gainExp(0, score / 8, exp / 8);
+    syncPercent();
 }
 
 void PlayerStats::syncPercent() {

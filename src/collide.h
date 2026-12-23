@@ -31,7 +31,16 @@ public:
     Collision() { cells_.fill(-1); }
     static constexpr int kMaxWalls = 1000;
 
-    void build(const Level& lv, const Doors* doors, const Objects* objects);
+    struct WallRecord {
+        uint16_t cell = 0, flags = 0;
+    };
+    void build(const Level& lv, const Doors* doors, const Objects* objects,
+               const std::vector<WallRecord>* walls = nullptr);
+    std::vector<WallRecord> wallRecords() const;
+
+    void startBurn(int mask, int cx, int cy);
+
+    void burnTick(Level& lv, int fire);
 
     bool hasOtherThings(int cx, int cy) const;
 
@@ -46,6 +55,9 @@ public:
 
     void removeObject(int k, int cx, int cy);
 
+    void linkObject(int k, int cx, int cy);
+    void unlinkObject(int k, int cx, int cy);
+
     bool guardLoops = false;
 
 private:
@@ -59,5 +71,13 @@ private:
     std::vector<int> objThing_;
     void push(int ti, int cx, int cy);
     void pull(int ti, int cx, int cy);
+
+    struct Burn {
+        int count = -1, thing = -1;
+    };
+    std::array<Burn, 10> burn_{};
+
+    bool burnOn_ = false;
+    int burnWait_ = 14;
     std::vector<int> itemThing_;
 };

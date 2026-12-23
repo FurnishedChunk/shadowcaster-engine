@@ -87,6 +87,7 @@ bool Catalogs::getRaw(int num, std::vector<uint8_t>& out) const {
 }
 
 const std::vector<uint8_t>* Catalogs::get(int num) {
+    if (num == extraNumber()) return extra_.empty() ? nullptr : &extra_;
     if (num < 0 || num >= total()) return nullptr;
     if (loaded_[num]) return cache_[num].empty() ? nullptr : &cache_[num];
     loaded_[num] = 1;

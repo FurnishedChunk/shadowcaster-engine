@@ -36,11 +36,16 @@ public:
     void remove(int idx);
     void setEvents(EventTable* ev) { events_ = ev; }
 
+    void createMorphObject(const Level& lv);
+    int morphObject() const { return morph_; }
+    void setHitFlag(int idx) { list_[idx].flags |= 0x10; }
+
     struct Saved {
         bool used = false;
         int pic = 0;
         int32_t X = 0, Y = 0, Z = 0;
         uint8_t dirs = 0;
+        uint8_t flags = 0;
     };
     std::vector<Saved> saveState() const;
     void restoreState(const std::vector<Saved>& s);
@@ -53,6 +58,7 @@ private:
     Sprites* sprites_ = nullptr;
     Catalogs* cat_ = nullptr;
     EventTable* events_ = nullptr;
+    int morph_ = -1;
     void loadPic(int pic);
     static void obeliskTick(Event& e, void* ctx);
 };

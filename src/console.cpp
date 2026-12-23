@@ -34,6 +34,14 @@ void Console::type(char c) {
     input_ += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
 }
 
+void Console::paste(const std::string& text) {
+    for (size_t i = 0; i < text.size() && i < 4000; ++i) {
+        const char c = text[i];
+        if (c == '\n') enter();
+        else type(c == '\t' ? ' ' : c);
+    }
+}
+
 void Console::backspace() {
     if (!input_.empty()) input_.pop_back();
 }

@@ -20,6 +20,8 @@ public:
     void clear() { lines_.clear(), scroll_ = 0; }
 
     void type(char c);
+
+    void paste(const std::string& text);
     void backspace();
     void enter();
     void historyUp();

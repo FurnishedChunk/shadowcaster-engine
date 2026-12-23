@@ -66,6 +66,8 @@ These files are required:
 
 The movie files (`ZARDAZ.DAT`, `WOLF.DAT` and so on) are optional. If one is missing, that movie is skipped.
 
+`Raven.exe`, the original game program, is also optional. The engine never runs it. It only reads the text of the credits book from it. Without the file, the book is skipped.
+
 The engine keeps the state of visited maps in a `save` folder next to `scengine.exe`. This is not a saved game: it is cleared every time the engine starts. The original game's files and saved games are not changed.
 
 ## Requirements

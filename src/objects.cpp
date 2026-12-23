@@ -19,6 +19,7 @@ bool Objects::load(const LibArchive& lib, Catalogs& cat, const std::string& leve
                    Sprites& sprites, std::string* err) {
     (void)err;
     list_.clear();
+    morph_ = -1;
     sprites_ = &sprites;
     cat_ = &cat;
     std::vector<uint8_t> data;
@@ -77,6 +78,25 @@ bool Objects::load(const LibArchive& lib, Catalogs& cat, const std::string& leve
         list_.push_back(o);
     }
     return true;
+}
+
+void Objects::createMorphObject(const Level& lv) {
+
+    if (morph_ >= 0 || !cat_ || !sprites_ || static_cast<int>(list_.size()) >= kMax) return;
+    Object o;
+    o.flags = 5;
+    o.w = o.d = 60;
+    o.h = 30;
+    o.sprite = sprites_->acquire();
+    const int pic = cat_->find("veste");
+    loadPic(pic);
+    SpriteFrame& f = sprites_->at(o.sprite);
+    f.X = f.Y = 32 * 65536;
+    f.Z = lv.floorHeight(f.X, f.Y) + 2 * 65536;
+    f.pic = pic;
+    f.dirs = 0;
+    morph_ = static_cast<int>(list_.size());
+    list_.push_back(o);
 }
 
 int Objects::findByEditor(int id) const {
@@ -157,6 +177,7 @@ std::vector<Objects::Saved> Objects::saveState() const {
             sv.Z = f.Z;
             sv.dirs = f.dirs;
         }
+        sv.flags = o.flags;
         v.push_back(sv);
     }
     return v;
@@ -166,6 +187,7 @@ void Objects::restoreState(const std::vector<Saved>& s) {
     if (!sprites_) return;
     for (size_t i = 0; i < list_.size() && i < s.size(); ++i) {
         Object& o = list_[i];
+        o.flags = s[i].flags;
         if (!s[i].used) {
 
             if (o.sprite >= 0) sprites_->release(o.sprite);

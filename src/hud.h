@@ -62,6 +62,7 @@ public:
     void markGroup(int g) {
         if (g >= 0 && g < 14 && groups_[g].enabled) groups_[g].dirty = true;
     }
+    float difficulty() const { return difficulty_; }
     int page() const { return page_; }
     int panel() const { return panel_; }
 
@@ -111,6 +112,10 @@ public:
     int viewY() const { return vt_; }
 
     void setOnNewGame(std::function<void()> f) { onNewGame_ = std::move(f); }
+
+    void openText(const std::string& text);
+    void setOnTextClosed(std::function<void()> f) { onTextClosed_ = std::move(f); }
+    bool textShown() const { return page_ == 3 || page_ == 4; }
     void setOnQuit(std::function<void()> f) { onQuit_ = std::move(f); }
 
     void setOnOpenOptions(std::function<void()> f) { onOpenOptions_ = std::move(f); }
@@ -149,6 +154,7 @@ private:
         kUp,
         kBand,
         kMorph,
+        kText,
         kOptSound, kOptMusic, kOptReturn, kOptQuit, kOptNewGame, kOptDiff, kOptDiffPick
     };
     struct Button {
@@ -229,7 +235,14 @@ private:
     int cursorPic_ = -1, lastRegion_ = -1;
     Items* items_ = nullptr;
     std::function<void(int, int)> onEat_;
-    std::function<void()> onNewGame_, onQuit_, onOpenOptions_, onUp_;
+    std::function<void()> onNewGame_, onQuit_, onOpenOptions_, onUp_, onTextClosed_;
+
+    std::string text_;
+    int textLeft_ = 0;
+    bool textMore_ = false;
+    int maintalk_ = -1;
+    void drawTextPage();
+    void advanceText();
     std::function<void(int)> onBand_;
     std::function<void(int)> onMorph_;
     int option_ = -1, savShaded_ = -1, retShaded_ = -1;

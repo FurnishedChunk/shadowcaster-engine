@@ -13,6 +13,9 @@ public:
     const std::vector<uint8_t>* get(int num);
 
     bool getRaw(int num, std::vector<uint8_t>& out) const;
+
+    int extraNumber() const { return total(); }
+    void setExtra(const std::vector<uint8_t>& pic) { extra_ = pic; }
     int total() const { return static_cast<int>(hd_.records.size() + cd_.records.size()); }
 
 private:
@@ -28,6 +31,7 @@ private:
     Cat hd_, cd_;
     std::vector<std::vector<uint8_t>> cache_;
     std::vector<uint8_t> loaded_;
+    std::vector<uint8_t> extra_;
 };
 
 bool decodeRle0(const uint8_t* src, size_t n, std::vector<uint8_t>& out);

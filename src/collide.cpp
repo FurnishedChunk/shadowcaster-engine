@@ -26,11 +26,13 @@ bool overlap(const Box& a, const Box& b) {
     return true;
 }
 
-void Collision::build(const Level& lv, const Doors* doors, const Objects* objects) {
+void Collision::build(const Level& lv, const Doors* doors, const Objects* objects,
+                      const std::vector<WallRecord>* walls) {
     doors_ = doors;
     objects_ = objects;
     things_.clear();
     itemThing_.clear();
+    burn_.fill(Burn{});
     cells_.fill(-1);
     auto add = [&](int x, int y, uint16_t flags, int value) {
         if (static_cast<int>(things_.size()) >= kMaxWalls) {
@@ -46,7 +48,14 @@ void Collision::build(const Level& lv, const Doors* doors, const Objects* object
         things_.push_back(t);
         push(static_cast<int>(things_.size()) - 1, x, y);
     };
-    for (int y = 0; y < 32; ++y) {
+    if (walls) {
+        for (const WallRecord& w : *walls) {
+            if (w.cell >= 1024) continue;
+            const int v = (w.flags & 0x20) ? lv.E[w.cell] : lv.G[w.cell];
+            if (v != 0) add(w.cell & 31, w.cell >> 5, w.flags, v);
+        }
+    }
+    for (int y = 0; y < 32 && !walls; ++y) {
         for (int x = 0; x < 32; ++x) {
             const int i = y * 32 + x;
             if (lv.G[i] != 0) add(x, y, 0xC0, lv.G[i]);
@@ -158,6 +167,55 @@ bool Collision::addWall(Level& lv, int startwalls, int cx, int cy, int value, in
     return true;
 }
 
+std::vector<Collision::WallRecord> Collision::wallRecords() const {
+    std::vector<WallRecord> v;
+    for (const Thing& t : things_)
+        if (t.kind == 2) v.push_back({static_cast<uint16_t>(t.cy * 32 + t.cx), t.flags});
+    return v;
+}
+
+void Collision::startBurn(int mask, int cx, int cy) {
+    if (!Level::inMap(cx, cy)) return;
+    size_t steps = 0;
+    for (int k = cells_[cy * 32 + cx]; k >= 0; k = things_[k].next) {
+        Thing& t = things_[k];
+        if (t.kind == 2 && (t.flags & mask) && !(t.flags & 0x02)) {
+            t.flags |= 0x06;
+            for (Burn& b : burn_) {
+                if (b.count != -1) continue;
+                b.count = 0;
+                b.thing = k;
+                break;
+            }
+            burnOn_ = true;
+        }
+        if (guardLoops && ++steps > things_.size()) return;
+    }
+}
+
+void Collision::burnTick(Level& lv, int fire) {
+    if (!burnOn_) return;
+    if (--burnWait_ != 0) return;
+    burnWait_ = 14;
+    burnOn_ = false;
+    for (Burn& b : burn_) {
+        if (b.count < 0 || b.count >= 5) continue;
+        burnOn_ = true;
+        Thing& t = things_[b.thing];
+        const int i = t.cy * 32 + t.cx;
+        uint16_t& edge = (t.flags & 0x20) ? lv.E[i] : lv.G[i];
+        if (b.count < 4) {
+            edge = static_cast<uint16_t>(fire + b.count);
+            ++b.count;
+        } else {
+            b.count = -1;
+            edge = 0;
+            pull(b.thing, t.cx, t.cy);
+            t.kind = 0;
+        }
+    }
+}
+
 void Collision::linkItem(int item, int cx, int cy) {
     if (item < 0 || !Level::inMap(cx, cy)) return;
     if (static_cast<int>(itemThing_.size()) <= item) itemThing_.resize(item + 1, -1);
@@ -178,6 +236,16 @@ void Collision::removeObject(int k, int cx, int cy) {
     if (k < 0 || k >= static_cast<int>(objThing_.size()) || objThing_[k] < 0) return;
     if (Level::inMap(cx, cy)) pull(objThing_[k], cx, cy);
     things_[objThing_[k]].kind = 0;
+}
+
+void Collision::linkObject(int k, int cx, int cy) {
+    if (k < 0 || k >= static_cast<int>(objThing_.size()) || objThing_[k] < 0 || !Level::inMap(cx, cy)) return;
+    push(objThing_[k], cx, cy);
+}
+
+void Collision::unlinkObject(int k, int cx, int cy) {
+    if (k < 0 || k >= static_cast<int>(objThing_.size()) || objThing_[k] < 0 || !Level::inMap(cx, cy)) return;
+    pull(objThing_[k], cx, cy);
 }
 
 void Collision::unlinkItem(int item, int, int) {

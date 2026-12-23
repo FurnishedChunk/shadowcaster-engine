@@ -112,3 +112,22 @@ bool Level::setTile(int x, int y, int kind, int value) {
     (*layer[kind - 1])[y * 32 + x] = static_cast<uint16_t>(value);
     return true;
 }
+
+void Level::setFloorHeight(int x0, int x1, int y0, int y1, int h) {
+    for (int x = x0; x <= x1; ++x)
+        for (int y = y0; y <= y1; ++y) {
+            const int i = y * 32 + x;
+            if (i >= 0 && i < 1024) B[i] = static_cast<uint8_t>(h);
+            else if (i >= 1024 && i < 2048) D[i - 1024] = static_cast<uint8_t>(h);
+        }
+}
+
+void Level::addCeilingHeight(int x0, int x1, int y0, int y1, int h) {
+    for (int x = x0; x <= x1; ++x)
+        for (int y = y0; y <= y1; ++y) {
+            const int i = y * 32 + x;
+            if (i < 0 || i >= 1024) continue;
+            if (h < 0 && -h > D[i]) h = -static_cast<int>(D[i]);
+            D[i] = static_cast<uint8_t>(D[i] + h);
+        }
+}
