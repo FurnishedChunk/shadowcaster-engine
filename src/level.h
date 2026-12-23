@@ -18,6 +18,8 @@ struct Level {
     bool load(const LibArchive& lib, const std::string& levelName, std::string* err);
     void setFloorVars(const Catalogs& cat, int startflats);
 
+    bool setTile(int x, int y, int kind, int value);
+
     static bool inMap(int x, int y) { return x >= 0 && y >= 0 && x < 32 && y < 32; }
     uint16_t a(int x, int y) const { return inMap(x, y) ? A[y * 32 + x] : 0; }
     uint16_t c(int x, int y) const { return inMap(x, y) ? C[y * 32 + x] : 0; }

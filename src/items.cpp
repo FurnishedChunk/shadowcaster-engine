@@ -298,6 +298,13 @@ Items::PickResult Items::pickUp(int item, int playerCellX, int playerCellY, Spri
     return r;
 }
 
+int Items::findByEditor(int id) const {
+    for (size_t i = 0; i < items_.size(); ++i)
+        if (static_cast<int16_t>(items_[i].editorId) == id) return static_cast<int>(i);
+    std::fprintf(stderr, "Item Editor ID %d not found in items list for this level.\n", id);
+    std::exit(1);
+}
+
 void Items::drop(int item, int x, int y, Sprites& sprites, Collision& col, const Level& lv) {
     Item& it = items_[item];
     it.map = map_;

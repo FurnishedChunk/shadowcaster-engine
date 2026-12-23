@@ -53,6 +53,7 @@ public:
     void setCursorPic(int num) { cursorPic_ = num; }
 
     void resetCursorPic(int region) { cursorPic_ = cursor_ + region; }
+    int lastRegion() const { return lastRegion_; }
 
     void drawCursor(std::vector<uint8_t>& screen, int mx, int my) const;
 

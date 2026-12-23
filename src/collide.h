@@ -40,6 +40,10 @@ public:
     void linkItem(int item, int cx, int cy);
     void unlinkItem(int item, int cx, int cy);
 
+    void removeWall(Level& lv, int edge, int cx, int cy);
+
+    bool addWall(Level& lv, int startwalls, int cx, int cy, int value, int flags);
+
     void removeObject(int k, int cx, int cy);
 
     bool guardLoops = false;

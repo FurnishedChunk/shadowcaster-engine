@@ -104,3 +104,11 @@ int32_t Level::ceilingHeight(int32_t X, int32_t Y) const {
     const int i = ((X >> 22) + (Y >> 22) * 32) & 1023;
     return slopeHeight(D, (FL[i] & 0x38) >> 3, X, Y);
 }
+
+bool Level::setTile(int x, int y, int kind, int value) {
+    if (kind < 1 || kind > 4) return false;
+    if (!inMap(x, y)) return true;
+    std::array<uint16_t, 1024>* layer[4] = {&A, &C, &E, &G};
+    (*layer[kind - 1])[y * 32 + x] = static_cast<uint16_t>(value);
+    return true;
+}

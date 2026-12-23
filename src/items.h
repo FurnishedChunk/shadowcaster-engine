@@ -85,6 +85,8 @@ public:
 
     void drop(int item, int x, int y, Sprites& sprites, Collision& col, const Level& lv);
 
+    int findByEditor(int id) const;
+
     struct Thrower { int32_t x, y, z, eye; int angle16; };
     bool throwItem(int item, const Thrower& p, int mx, int my, int viewW, int viewH, Sprites& sprites, Collision& col,
                    const Level& lv);

@@ -106,6 +106,58 @@ void Collision::pull(int ti, int cx, int cy) {
     }
 }
 
+void Collision::removeWall(Level& lv, int edge, int cx, int cy) {
+    if (!Level::inMap(cx, cy)) return;
+    const uint16_t bit = edge == 0 ? 0x20 : 0x40;
+    size_t steps = 0;
+    for (int k = cells_[cy * 32 + cx]; k >= 0; k = things_[k].next) {
+        Thing& t = things_[k];
+        if (t.kind == 2 && (t.flags & bit)) {
+            pull(k, cx, cy);
+            t.kind = 0;
+            (edge == 0 ? lv.E : lv.G)[cy * 32 + cx] = 0;
+            return;
+        }
+        if (guardLoops && ++steps > things_.size()) return;
+    }
+}
+
+bool Collision::addWall(Level& lv, int startwalls, int cx, int cy, int value, int flags) {
+    if (!(flags & 0x60)) return false;
+    if (!Level::inMap(cx, cy)) return true;
+
+    int ti = -1, walls = 0;
+    for (size_t i = 0; i < things_.size(); ++i) {
+        if (things_[i].kind == 2) ++walls;
+        else if (things_[i].kind == 0 && things_[i].ref < 0 && ti < 0) ti = static_cast<int>(i);
+    }
+    if (walls >= kMaxWalls) {
+        std::fprintf(stderr, "Out of walls, rediminsion MAX_WALLS\n");
+        std::exit(1);
+    }
+    if (ti < 0) {
+        ti = static_cast<int>(things_.size());
+        things_.push_back({});
+    }
+    Thing& t = things_[ti];
+    t = Thing{};
+    t.kind = 2;
+    t.flags = static_cast<uint16_t>(flags);
+    t.cx = cx;
+    t.cy = cy;
+    t.value = value;
+    const int i = cy * 32 + cx;
+    if (flags & 0x20) {
+        lv.E[i] = static_cast<uint16_t>(value + startwalls);
+        lv.F[i] = lv.B[i];
+    } else {
+        lv.G[i] = static_cast<uint16_t>(value);
+        lv.H[i] = lv.B[i];
+    }
+    push(ti, cx, cy);
+    return true;
+}
+
 void Collision::linkItem(int item, int cx, int cy) {
     if (item < 0 || !Level::inMap(cx, cy)) return;
     if (static_cast<int>(itemThing_.size()) <= item) itemThing_.resize(item + 1, -1);

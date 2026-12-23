@@ -1336,6 +1336,57 @@ int main(int argc, char** argv) {
                     }
                     return true;
                 }
+                case 4: {
+                    const int edge = arg(0);
+                    if (edge != 0 && edge != 1) {
+                        showError("ERROR (REMOVE WALL) - Invalid Wall: Type=" + std::to_string(edge) + ", x=" +
+                                  std::to_string(arg(1)) + ", y=" + std::to_string(arg(2)));
+                        running = false;
+                        return true;
+                    }
+                    collision.removeWall(level, edge, arg(1), arg(2));
+                    return true;
+                }
+                case 9:
+                    if (!level.setTile(arg(0), arg(1), arg(2), arg(3))) {
+                        showError("Invalid Tile Type.");
+                        running = false;
+                    }
+                    return true;
+                case 14: {
+                    const int flags = (arg(3) & 0xFF) | 0x80;
+                    if (!collision.addWall(level, renderer.startwalls, arg(0), arg(1), arg(2), flags)) {
+                        showError("Not North/West wall (" + std::to_string(flags) + ")");
+                        running = false;
+                    }
+                    return true;
+                }
+                case 16:
+                    if (arg(0) == 0) {
+                        items.cursorRef() = -1;
+                        items.cursorNumber = 0;
+                        if (useHud) hud.resetCursorPic(std::max(0, hud.lastRegion()));
+                    } else {
+                        items.cursorRef() = items.findByEditor(arg(0) & 0xFF);
+                        if (useHud) hud.setCursorPic(items.handPic(items.cursor()));
+                    }
+                    return true;
+                case 33:
+                    for (int x = 0; x < 32; ++x)
+                        for (int y = 0; y < 32; ++y)
+                            if (level.a(x, y) == arg(0)) level.setTile(x, y, 1, arg(1));
+                    return true;
+                case 35: {
+                    const int it = items.findByEditor(arg(0) & 0xFF);
+                    collision.unlinkItem(it, arg(1), arg(2));
+                    items.drop(it, arg(1) * 64 + arg(3), arg(2) * 64 + arg(4), sprites, collision, level);
+                    return true;
+                }
+                case 38: {
+                    const int it = items.findByEditor(arg(0) & 0xFF);
+                    if (items.at(it).sprite >= 0) sprites.at(items.at(it).sprite).owner = -1;
+                    return true;
+                }
                 case 41:
                     playInterlude(arg(0));
                     return true;
