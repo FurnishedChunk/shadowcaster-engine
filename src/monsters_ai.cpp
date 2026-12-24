@@ -60,6 +60,7 @@ void Monsters::tick(const MonsterTarget& p, Collision& col, const Level& lv, Gam
     constexpr int32_t kNear = 0x1800000;
     for (int i = 0; i < kMax; ++i) {
         Monster& m = list_[i];
+        if (p.dead && p.dead()) break;
         if (m.sprite < 0 || m.type == 0xFF) continue;
         const SpriteFrame& f = sprites_->at(m.sprite);
         if (std::abs(f.X - p.x) > kNear || std::abs(f.Y - p.y) > kNear) continue;
@@ -437,6 +438,7 @@ void Monsters::animate(int i, const Ctx& c) {
             const int k = std::min<int>(m.attack, 5);
             if (!advance(t.attacks[k].pics)) {
 
+                if (c.p.strike) c.p.strike(t.attacks[k], m.dir);
                 if (++m.attack >= t.attackCount) m.attack = 0;
                 m.frame = 0;
             }
@@ -499,6 +501,44 @@ void Monsters::removeDead(int i, bool hidePic, const Ctx& c) {
     c.col.unlinkMonster(i, f.X >> 22, f.Y >> 22);
     m.type = 0xFF;
     if (hidePic) f.X = f.Y = 0;
+}
+
+bool Monsters::hurt(int i, int kinds, int power) {
+    Monster& m = list_[i];
+    if (m.type == 0xFF || m.ai == 1 || m.ai == 2) return false;
+    const MonsterType& t = types_[m.type];
+
+    int guard = 0, n = 0;
+    for (int k = 0; k < 10; ++k) n += (kinds >> k) & 1;
+    if (n == 0) guard = t.v2F;
+    else
+        for (int k = 0; k < 10; ++k)
+            if ((kinds >> k) & 1) guard += t.guard[k] / n;
+
+    std::string name = t.name;
+    for (char& c : name)
+        if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 32);
+    if (name == "HANGING CREATURE" && (m.mode != 2 || m.frame == 0)) return false;
+    bool dead = false;
+    if (guard < power) {
+        m.health -= power - guard;
+        if (m.maxHealth != 0) m.v10A = static_cast<uint8_t>(m.health * 100 / m.maxHealth);
+        if (m.health < 1) dead = true;
+        else if (m.v10A <= m.v10B) m.ai = 5;
+    }
+    m.v0D = 1;
+
+    return dead;
+}
+
+void Monsters::kill(int i) {
+    Monster& m = list_[i];
+    const MonsterType& t = types_[m.type];
+    m.ai = 2;
+    m.waitMul = 1;
+    setMode(m, 7);
+    show(m, t.basePic + picAt(t.dying.pics, m.frame), 0);
+    m.wait = waitAt(t.dying.waits, m.frame) * m.waitMul;
 }
 
 void Monsters::saveExtra(ChunkFile::Writer& w) const {

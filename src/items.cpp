@@ -122,7 +122,7 @@ void Items::newSprite(int item, Sprites& sprites) {
     items_[item].sprite = idx;
 }
 
-int Items::create(int t, Sprites& sprites) {
+int Items::create(int t, Sprites& sprites, bool dev) {
     if (t < 0 || t >= static_cast<int>(types_.size())) return -1;
     int idx = -1;
     for (int i = 0; i < count() && idx < 0; ++i)
@@ -145,10 +145,32 @@ int Items::create(int t, Sprites& sprites) {
     it.type = t;
     it.editorId = -1;
     it.charges = types_[t].count;
-    it.dev = true;
+    it.dev = dev;
     items_[idx] = it;
     newSprite(idx, sprites);
     return idx;
+}
+
+int Items::spawn(int id, int charges, int32_t X, int32_t Y, int32_t Z, Sprites& sprites, Collision& col) {
+    int t = -1;
+    for (int k = 0; k < std::min<int>(kTypeSearch, static_cast<int>(types_.size())) && t < 0; ++k)
+        if (types_[k].id == id) t = k;
+    if (t < 0) {
+        std::fprintf(stderr, "Didn't find item archetype in CreateItem. (%d)\n", id);
+        std::exit(1);
+    }
+    const int i = create(t, sprites, false);
+    if (i < 0) return -1;
+    Item& it = items_[i];
+    it.charges = charges;
+    it.map = map_;
+    it.box.X = X, it.box.Y = Y, it.box.Z = Z;
+    if (it.sprite >= 0) {
+        SpriteFrame& f = sprites.at(it.sprite);
+        f.X = X, f.Y = Y, f.Z = Z;
+    }
+    col.linkItem(i, X >> 22, Y >> 22);
+    return i;
 }
 
 int Items::clearHeld(int form) {

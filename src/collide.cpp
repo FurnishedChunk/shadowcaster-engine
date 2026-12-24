@@ -347,6 +347,22 @@ Box Collision::thingBox(const Level& lv, const Thing& t) const {
 }
 
 bool Collision::hits(const Level& lv, int32_t centerX, int32_t centerY, const Box& box) const {
+    return find(lv, centerX, centerY, box) >= 0;
+}
+
+void Collision::strikeWall(int ti) {
+    Thing& t = things_[ti];
+    if (!(t.flags & 0x04) || (t.flags & 0x02)) return;
+    for (Burn& b : burn_) {
+        if (b.count != 0) continue;
+        b.count = 7;
+        b.thing = ti;
+        break;
+    }
+    t.flags |= 0x02;
+}
+
+int Collision::find(const Level& lv, int32_t centerX, int32_t centerY, const Box& box) const {
     const int cx = centerX >> 22, cy = centerY >> 22;
 
     auto clamp31 = [](int v) { return v < 0 ? 0 : (v > 31 ? 31 : v); };
@@ -358,13 +374,13 @@ bool Collision::hits(const Level& lv, int32_t centerX, int32_t centerY, const Bo
             if (idx < 0 || idx >= 1024) continue;
             size_t steps = 0;
             for (int ti = cells_[idx]; ti >= 0; ti = things_[ti].next) {
-                if (overlap(box, thingBox(lv, things_[ti]))) return true;
+                if (overlap(box, thingBox(lv, things_[ti]))) return ti;
 
                 if (guardLoops && ++steps > things_.size()) break;
             }
         }
     }
-    return false;
+    return -1;
 }
 
 bool Collision::hitsWithPlayer(const Level& lv, int32_t centerX, int32_t centerY, const Box& box, const Box& player,

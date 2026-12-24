@@ -149,6 +149,28 @@ void PlayerStats::addExp(int e, float difficulty) {
     syncPercent();
 }
 
+bool PlayerStats::monsterHit(int kinds, int32_t least, int32_t most, int aim, GameRandom& rng) {
+    Form& x = f[form];
+
+    const int guard = x.defense * mult1 / 100 * mult2 / 100;
+    if (rng.next() % 50 > aim - guard) return false;
+
+    rng.next();
+
+    const int32_t range = most - least + 1;
+    const int32_t force = least + (range != 0 ? rng.next() % range : 0);
+
+    int n = 0;
+    for (int k = 0; k < 10; ++k) n += (kinds >> k) & 1;
+    int32_t p = 0;
+    for (int k = 0; k < 10; ++k)
+        if ((kinds >> k) & 1) p += x.baseDefense[k] / n;
+    p += x.defense;
+
+    if (force > p) x.health -= force - p;
+    return true;
+}
+
 void PlayerStats::syncPercent() {
     const Form& c = f[form];
     percent = c.maxHealth > 0 ? c.health * 100 / c.maxHealth : 0;

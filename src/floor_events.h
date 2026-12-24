@@ -46,12 +46,16 @@ struct FloorEvents {
 
     void removeWaterEvents();
 
+    void createPush(int dir);
+    int32_t pushWait = 0;
+
     void onEnterCell();
 };
 
 EventHandler mudHandler();
 EventHandler lavaHandler();
 EventHandler manaHandler();
+EventHandler pushHandler();
 EventHandler acidHandler();
 EventHandler shockHandler();
 EventHandler waterHandler();

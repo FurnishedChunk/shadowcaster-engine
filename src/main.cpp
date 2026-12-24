@@ -39,6 +39,7 @@
 #include "script_motion.h"
 #include "scripts.h"
 #include "stats.h"
+#include "swing.h"
 #include "sprites.h"
 #include "events.h"
 #include "floor_events.h"
@@ -285,6 +286,7 @@ int main(int argc, char** argv) {
     const HandlerEntry kHandlers[] = {
         {2, Scripts::counterHandlerFn()}, {6, Doors::openHandler()},       {7, Doors::closeHandler()},
         {8, Hud::timedHandler()},         {19, PlayerStats::healthHandler()}, {22, PlayerStats::powerHandler()},
+        {0, pushHandler()},
         {45, manaHandler()},              {47, mudHandler()},              {48, acidHandler()},
         {49, lavaHandler()},              {50, waterHandler()},            {53, shockHandler()},
         {1, ScriptMotion::slideHandler()}, {3, ScriptMotion::floorHandler()},
@@ -717,6 +719,9 @@ int main(int argc, char** argv) {
         if (useHud) hud.resetCursorPic(region);
     };
 
+    Swing swing;
+    std::function<void(int)> slay;
+    swing.init(cat);
     auto rightClick = [&](int sx, int sy, int hand, bool fromKeyO = false) {
         const int col = sx - shownX, row = sy - shownY;
         if (!fromKeyO && (col <= 0 || col >= shownW || row <= 0 || row >= shownH)) return;
@@ -748,8 +753,13 @@ int main(int argc, char** argv) {
 
         if (hand == 1 || hand == 2) {
 
-            int vl = 0, vt = 0;
-            if (useHud) vl = hud.viewLeft(), vt = hud.viewTop();
+            int vl = 0, vt = 0, vr = shownW;
+            if (useHud) vl = hud.viewLeft(), vt = hud.viewTop(), vr = hud.viewRight();
+            if (items.hand(stats.form, hand - 1) < 0) {
+
+                if (player.state != 8 || stats.form == 4) swing.start(1, sx - vl < (vr - vl) >> 1, sx);
+                return;
+            }
             stats.useHand(sx - vl, sy - vt, hand);
             return;
         }
@@ -965,6 +975,7 @@ int main(int argc, char** argv) {
         selectedHand = 0;
 
         stats.newGame(rng);
+        swing.reset();
         player.setForm(0);
         if (useHud) hud.setDead(false);
 
@@ -1480,6 +1491,9 @@ int main(int argc, char** argv) {
                 case 25:
                     motion.startWallBottom(a);
                     return true;
+                case 26:
+                    slay(arg(0));
+                    return true;
                 case 40:
                     stats.addExp(arg(0), hud.difficulty());
                     return true;
@@ -1676,6 +1690,7 @@ int main(int argc, char** argv) {
 
     auto startMorph = [&](int n) {
 
+        swing.reset();
         stats.morphing = true;
         auto stopGroups = [&]() {
             if (!useHud) return;
@@ -1735,6 +1750,43 @@ int main(int argc, char** argv) {
         }
     };
 
+    slay = [&](int i) {
+        if (i < 0 || i >= Monsters::kMax) return;
+        const Monster& mon = monsters.list()[i];
+        if (!Monsters::alive(mon)) return;
+        for (const Monster::Drop& d : mon.drops)
+            if (d.kind != 0)
+                items.spawn(d.kind, d.count, mon.X, mon.Y, level.floorHeight(mon.X, mon.Y), sprites, collision);
+        sg.v66 = i;
+        const int exp = mon.exp;
+        monsters.kill(i);
+        stats.addExp(exp, hud.difficulty());
+
+    };
+
+    auto swingTick = [&]() {
+        if (!swing.active()) return;
+        Swing::World w;
+        w.form = stats.form;
+        w.extra = stats.f[stats.form].strength - stats.f[stats.form].baseStrength;
+        w.x = player.x, w.y = player.y, w.z = player.z;
+        w.angle = (player.angle >> 8) & 255;
+        w.boxW = player.boxW, w.boxD = player.boxD, w.boxH = player.boxH;
+        int mx = 0, my = 0, sx = 0;
+        SDL_GetMouseState(&mx, &my);
+        toScreen(mx, my, sx, w.mouseY);
+        w.right = shownW, w.bottom = shownH;
+        if (useHud) w.left = hud.viewLeft(), w.top = hud.viewTop(), w.right = hud.viewRight(), w.bottom = hud.viewBottom();
+        w.level = &level;
+        w.col = &collision;
+        w.rng = &rng;
+        w.onMonster = [&](int i, int power) {
+            if (monsters.hurt(i, 0, power)) slay(i);
+        };
+        w.onWall = [&](int32_t value) { sg.v65 = value; };
+        swing.tick(w);
+    };
+
     auto die = [&]() {
         if (stats.dead) return;
 
@@ -1745,6 +1797,7 @@ int main(int argc, char** argv) {
 
         if (stats.form != 0) startMorph(0);
 
+        swing.hide();
         stats.dead = true;
         if (useHud) {
             hud.setDead(true);
@@ -2241,6 +2294,7 @@ int main(int argc, char** argv) {
     }
 
     if (running) enterGameScreen(useHud ? hud.step() : 7, false);
+    std::vector<uint8_t> scene;
     while (running) {
         processInput();
 
@@ -2248,6 +2302,7 @@ int main(int argc, char** argv) {
         int ticksNow = pendingTicks;
         pendingTicks = 0;
         if (ticksNow > 100) ticksNow = 1;
+        const bool timePassed = ticksNow > 0;
         for (; ticksNow > 0 && running; --ticksNow) {
 
             if (useHud && hud.confirmOpen()) continue;
@@ -2270,24 +2325,37 @@ int main(int argc, char** argv) {
                 target.angle16 = player.angle;
                 target.box = makeBox(player.x, player.y, player.z, player.boxW, player.boxD, player.boxH);
                 target.scared = stats.flag674CC != 0;
-                monsters.tick(target, collision, level, rng);
-
-                items.tick(sprites, collision, level);
-
-                player.moveStep(level);
-                if (player.message && useHud) {
-
-                    hud.message(player.message, 1, events);
-                    player.message = nullptr;
-                }
-
-                if (useHud) hud.faceTick(stats.form, rng);
-                stats.tick();
-
-                events.run(&floorEvents);
-                if (god) {
-                    stats.f[stats.form].health = stats.f[stats.form].maxHealth;
+                target.dead = [&]() { return stats.dead; };
+                target.strike = [&](const MonsterType::Attack& a, int dir) {
+                    const int before = stats.f[stats.form].health;
+                    if (!stats.monsterHit(a.v0, a.v2, a.v6, static_cast<int16_t>(a.vA), rng)) return;
+                    if (god) stats.f[stats.form].health = before;
+                    if (stats.f[stats.form].health <= 0) die();
                     stats.syncPercent();
+                    floorEvents.createPush(dir);
+                    if (useHud) hud.markGroup(1);
+                };
+                monsters.tick(target, collision, level, rng);
+                if (!stats.dead) {
+
+                    items.tick(sprites, collision, level);
+
+                    player.moveStep(level);
+                    if (player.message && useHud) {
+
+                        hud.message(player.message, 1, events);
+                        player.message = nullptr;
+                    }
+
+                    if (useHud) hud.faceTick(stats.form, rng);
+                    swingTick();
+                    stats.tick();
+
+                    events.run(&floorEvents);
+                    if (god) {
+                        stats.f[stats.form].health = stats.f[stats.form].maxHealth;
+                        stats.syncPercent();
+                    }
                 }
             }
 
@@ -2331,9 +2399,11 @@ int main(int argc, char** argv) {
         shownH = renderer.height();
         }
 
+        scene = renderer.pixels();
+        if (show3d) swing.draw(scene, renderer.width(), renderer.height(), timePassed);
         if (useHud) {
             HudPlayer hp = makeHudPlayer();
-            if (!hud.confirmOpen()) hud.frame(hp, renderer.pixels(), renderer.width(), renderer.height());
+            if (!hud.confirmOpen()) hud.frame(hp, scene, renderer.width(), renderer.height());
         }
         if (useHud) {
             int mx = 0, my = 0, sx = 0, sy = 0;
@@ -2342,7 +2412,7 @@ int main(int argc, char** argv) {
             hud.chooseCursor(hud.region(sx, sy), selectedHand);
         }
 
-        present(useHud ? hud.screen() : renderer.pixels(), true);
+        present(useHud ? hud.screen() : scene, true);
 
         if (player.message) {
             shownMessage = player.message;

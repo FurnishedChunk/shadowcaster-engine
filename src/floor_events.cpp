@@ -83,6 +83,17 @@ void lavaTick(Event& e, void* ctx) {
     }
 }
 
+void pushTick(Event& e, void* ctx) {
+    FloorEvents& c = *static_cast<FloorEvents*>(ctx);
+    if (c.pushWait > 0) {
+        --c.pushWait;
+        return;
+    }
+    c.player->step(*c.level, e.v09, 0x30000, 0);
+    c.pushWait = 5;
+    if (++e.count >= 5) c.events->release(&e);
+}
+
 void waterTick(Event& e, void* ctx) {
     FloorEvents& f = *static_cast<FloorEvents*>(ctx);
     Player& p = *f.player;
@@ -321,6 +332,15 @@ void FloorEvents::removeWaterEvents() {
     }
 }
 
+void FloorEvents::createPush(int dir) {
+    Event* e = events->acquire();
+    if (!e) return;
+    e->count = 0;
+    e->v09 = dir & 0xFF;
+    e->v15 = 0;
+    e->handler = pushTick;
+}
+
 void FloorEvents::onEnterCell() {
 
     if (monsters) monsters->leaveTrail(player->x >> 22, player->y >> 22);
@@ -346,6 +366,7 @@ void FloorEvents::onEnterCell() {
 EventHandler mudHandler() { return mudTick; }
 EventHandler lavaHandler() { return lavaTick; }
 EventHandler manaHandler() { return manaTick; }
+EventHandler pushHandler() { return pushTick; }
 EventHandler acidHandler() { return acidTick; }
 EventHandler shockHandler() { return shockTick; }
 EventHandler waterHandler() { return waterTick; }

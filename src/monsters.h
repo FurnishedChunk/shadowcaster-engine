@@ -2,6 +2,7 @@
 #pragma once
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <string>
 
 #include "collide.h"
@@ -88,6 +89,9 @@ struct MonsterTarget {
     int angle16 = 0;
     Box box;
     bool scared = false;
+
+    std::function<void(const MonsterType::Attack& a, int dir)> strike;
+    std::function<bool()> dead;
 };
 
 class Monsters {
@@ -105,6 +109,10 @@ public:
     void leaveTrail(int cx, int cy) {
         if (cx >= 0 && cy >= 0 && cx < 32 && cy < 32) trail_[cx * 32 + cy] = 3000;
     }
+
+    bool hurt(int i, int kinds, int power);
+
+    void kill(int i);
     void saveExtra(ChunkFile::Writer& w) const;
     void restoreExtra(ChunkFile::Reader& r);
 

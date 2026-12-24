@@ -72,6 +72,8 @@ public:
 
     bool setForm(int n, GameRandom& rng);
 
+    bool monsterHit(int kinds, int32_t least, int32_t most, int aim, GameRandom& rng);
+
     void syncPercent();
 
     void tick();

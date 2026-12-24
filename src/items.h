@@ -117,7 +117,9 @@ public:
 
     const std::vector<ItemType>& types() const { return types_; }
 
-    int create(int t, Sprites& sprites);
+    int create(int t, Sprites& sprites, bool dev = true);
+
+    int spawn(int id, int charges, int32_t X, int32_t Y, int32_t Z, Sprites& sprites, Collision& col);
 
     int clearHeld(int form);
 

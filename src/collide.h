@@ -47,6 +47,11 @@ public:
 
     bool hits(const Level& lv, int32_t centerX, int32_t centerY, const Box& box) const;
 
+    int find(const Level& lv, int32_t centerX, int32_t centerY, const Box& box) const;
+    const Thing& thing(int ti) const { return things_[ti]; }
+
+    void strikeWall(int ti);
+
     bool hitsWithPlayer(const Level& lv, int32_t centerX, int32_t centerY, const Box& box, const Box& player,
                         int32_t px, int32_t py) const;
 
